@@ -14,6 +14,12 @@
 `lib/`、`assets/src/`、`tools/`、`tests/`、`cordis.patch.yml`、`locale/`、`docs/` 里本项目自己写的部分
 采用 **MIT**（见 [`LICENSE`](LICENSE)）。
 
+**MIT 覆盖**：`lib/`、`assets/src/`、`tools/`、`tests/`、`cordis.patch.yml`、`locale/`、
+`docs/` 的文本、`README.md`、`CHANGELOG.md`、`package.json`。
+
+**不在 MIT 范围**（权利归原权利人，见第 2、3 节）：`assets/pet/*.webm`、`assets/pet/poster.png`、
+`icon.png`、`docs/preview/*.png`，以及角色「梵·醺儿 / Femme Soule」的一切形象。
+
 若干实现思路参考了同机安装的 `dsh-closure-pet`（MIT，作者 FSYRG）：
 
 - 拖拽期间的「交互冻结」（按下时拦 `pointerdown`/`mousedown`/`selectstart`，铺挡板，吞掉合成 click）

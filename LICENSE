@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 dsh-fam-pet contributors
+Copyright (c) 2026 ste1lifex
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,34 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-====================================================================
-SCOPE — what this license does and does not cover
-====================================================================
-
-COVERED by MIT:
-  lib/*.js, assets/src/**, tools/**, tests/**, cordis.patch.yml,
-  locale/**, docs/** (text this project wrote), package.json
-
-NOT COVERED — all rights reserved by their owners:
-  * assets/pet/*.webm  — character animation converted from the paid DLC
-                         "Drunken Goddess Reflux - DIGITAL ARTWORKS"
-  * icon.png           — cropped from the official key visual
-  * docs/preview/*.png — screenshots that show the character
-  * the character 梵·醺儿 / Femme Soule and anything depicting her
-
-  Character, game and all related artwork © Alliance Arts Inc. / WHO YOU
-  and the respective rights holders. This is an unofficial fan work and is
-  not affiliated with or endorsed by them.
-
-Never use the assets for generative-AI training, NFTs, or redistribution of
-official artwork. See NOTICE.md for the full statement and the fan-content
-guidelines this project follows.
-
---------------------------------------------------------------------
-中文说明（同等效力）：本 MIT 许可只覆盖本项目自己写的代码与流程；
-`assets/pet/` 下的动画、`icon.png`、`docs/preview/` 里含角色形象的截图，以及
-角色「梵·醺儿 / Femme Soule」的一切形象权利归 Alliance Arts Inc. / WHO YOU 及原权利人所有，
-不在授权范围内。
-本插件是有标注的非官方同人作品，与官方无隶属关系；素材不得用于训练生成式 AI、
-不得铸造成 NFT、不得把官方素材原样再分发。完整声明见 NOTICE.md。
