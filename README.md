@@ -9,7 +9,7 @@
 > *A fan work of “Drunken Goddess Reflux”. Not affiliated with or endorsed by the rights holders.*
 
 <div align="center">
-  <img src="docs/preview/pet-panel.png" alt="设置面板：大小、透明度、气泡大小、吸附强度、音量、镜像" width="520" />
+  <img src="docs/preview/pet-hero.png" alt="梵·醺儿桌宠在 DSH 里的实际运行效果：墨水气泡 + 桌宠" width="360" />
 </div>
 
 > [!WARNING]
