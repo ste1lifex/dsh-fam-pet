@@ -1,0 +1,5 @@
+# dsh-fam-pet —— Cordis bundle patch
+# 把桌宠作为一行插入 web profile 的配置树；客户端 bundle 由 dsh.client 提供。
+- insert:
+    - id: dsh-fam-pet
+      name: dsh-fam-pet

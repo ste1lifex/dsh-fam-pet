@@ -1,0 +1,178 @@
+// 纯函数测试：峰谷时段、计费、协议（醉度/设置归一化）、金额格式
+// 跑法：node --test "tests/*.test.mjs"
+
+import test from 'node:test'
+import assert from 'node:assert/strict'
+
+import {
+  computePeriod, nextPeriodChangeAt, bjDayKey, holidaysOutdated, HOLIDAY_VALLEY,
+} from '../lib/period.js'
+import { costOf, priceFor, tokenCount, PRICES, DEFAULT_PRICE } from '../lib/billing.js'
+import {
+  drunkPercent, drunkStage, drunkLevel, DRUNK_STAGES,
+  normalizeSettings, normalizeDialogues, formatMoney, SETTINGS_DEFAULTS,
+  DRUNK_K_DEFAULT, SIZE_MIN, SIZE_MAX, BUBBLE_SCALE_MIN, BUBBLE_SCALE_MAX,
+} from '../assets/src/shared/protocol.js'
+
+// 北京时间 2026-12-10 是周四（工作日）
+const BJ = (h, m = 0, day = 10) => Date.parse(`2026-12-${String(day).padStart(2, '0')}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+08:00`)
+
+test('峰谷：工作日峰价窗口内是 peak', () => {
+  assert.equal(computePeriod(BJ(9)), 'peak')
+  assert.equal(computePeriod(BJ(11, 30)), 'peak')
+  assert.equal(computePeriod(BJ(14)), 'peak')
+  assert.equal(computePeriod(BJ(17, 59)), 'peak')
+})
+
+test('峰谷：午休/夜间/边界外是 valley', () => {
+  assert.equal(computePeriod(BJ(8, 59)), 'valley')
+  assert.equal(computePeriod(BJ(12)), 'valley')
+  assert.equal(computePeriod(BJ(13, 59)), 'valley')
+  assert.equal(computePeriod(BJ(18)), 'valley')
+  assert.equal(computePeriod(BJ(2)), 'valley')
+})
+
+test('峰谷：周末全天 valley', () => {
+  // 2026-12-12 周六、12-13 周日
+  assert.equal(computePeriod(Date.parse('2026-12-12T10:00:00+08:00')), 'valley')
+  assert.equal(computePeriod(Date.parse('2026-12-13T15:00:00+08:00')), 'valley')
+})
+
+test('峰谷：法定节假日全天 valley', () => {
+  assert.ok(Object.keys(HOLIDAY_VALLEY).length > 10)
+  // 2026-10-02 国庆，是周五
+  assert.equal(computePeriod(Date.parse('2026-10-02T10:00:00+08:00')), 'valley')
+})
+
+test('峰谷：下一个切换点在未来且确实换了档', () => {
+  const now = BJ(10)
+  const next = nextPeriodChangeAt(now)
+  assert.ok(next > now)
+  assert.notEqual(computePeriod(next), computePeriod(now))
+})
+
+test('时段：节假日表覆盖 2026/2027，再往后会提示过期', () => {
+  assert.equal(holidaysOutdated(BJ(12)), false)
+  assert.equal(holidaysOutdated(Date.parse('2031-06-01T12:00:00+08:00')), true)
+})
+
+test('按天归零用的是北京时间的日期', () => {
+  // 北京 2026-12-11 00:30 == UTC 2026-12-10 16:30
+  assert.equal(bjDayKey(Date.parse('2026-12-10T16:30:00Z')), '2026-12-11')
+  assert.equal(bjDayKey(Date.parse('2026-12-10T15:59:00Z')), '2026-12-10')
+})
+
+test('计费：峰价是谷价的两倍（价目表就是这么定的）', () => {
+  const usage = { inputTokens: 1_000_000, cacheReadTokens: 0, outputTokens: 0 }
+  const peak = costOf(usage, 'deepseek-v4-flash', BJ(10))
+  const valley = costOf(usage, 'deepseek-v4-flash', BJ(22))
+  assert.ok(Math.abs(peak - valley * 2) < 1e-9)
+  assert.equal(tokenCount(usage), 1_000_000)
+})
+
+test('计费：未知模型退到默认价目，且按最长前缀匹配', () => {
+  assert.equal(priceFor('some-random-model'), DEFAULT_PRICE)
+  assert.equal(priceFor('deepseek-v4-pro'), PRICES['deepseek-v4-pro'])
+  // 'deepseek-v4-flash-vision-exp' 比 'deepseek-flash' 长，要优先命中
+  assert.equal(priceFor('deepseek-v4-flash-vision-exp'), PRICES['deepseek-v4-flash-vision-exp'])
+})
+
+test('计费：cache 命中按 hit 价，output 按 out 价', () => {
+  const p = PRICES['deepseek-v4-flash']
+  const cost = costOf({ cacheReadTokens: 1e6, inputTokens: 0, outputTokens: 0 }, 'deepseek-v4-flash', BJ(22))
+  assert.ok(Math.abs(cost - p.hit[0]) < 1e-9)
+  const out = costOf({ inputTokens: 0, cacheReadTokens: 0, outputTokens: 1e6 }, 'deepseek-v4-flash', BJ(22))
+  assert.ok(Math.abs(out - p.out[0]) < 1e-9)
+})
+
+test('醉度：单调递增、0 起步、封顶 100、K 处约 63%', () => {
+  assert.equal(drunkPercent(0), 0)
+  assert.equal(drunkPercent(-5), 0)
+  assert.equal(drunkPercent(NaN), 0)
+  let prev = -1
+  for (const t of [1e5, 1e6, 4e6, 8e6, 2e7, 1e9]) {
+    const p = drunkPercent(t, DRUNK_K_DEFAULT)
+    assert.ok(p > prev, '应当单调递增')
+    prev = p
+  }
+  assert.ok(drunkPercent(1e12, DRUNK_K_DEFAULT) <= 100)
+  // 1-e^-1 = 63.2%，与默认 K 具体取值无关
+  const atK = drunkPercent(DRUNK_K_DEFAULT, DRUNK_K_DEFAULT)
+  assert.ok(atK > 60 && atK < 66, 'K 处应在 63% 附近，实际 ' + atK)
+})
+
+test('醉度：阶段边界与等级', () => {
+  assert.equal(drunkStage(0).id, 'sober')
+  assert.equal(drunkStage(DRUNK_STAGES[1].at).id, 'tipsy')
+  assert.equal(drunkStage(95).id, 'blackout')
+  assert.equal(drunkLevel(0), 0)
+  assert.equal(drunkLevel(DRUNK_STAGES[2].at), 2)
+  assert.equal(drunkLevel(100), 4)
+})
+
+test('设置归一化：越界值被夹回合法区间', () => {
+  const s = normalizeSettings({
+    size: 99, bubbleScale: 9999, snapStrength: -50, opacity: 0, volume: 5,
+    lowThreshold: -1, drunkK: 1, idleChatterMinutes: 99999, idleChatterChance: 3,
+    mirror: 'sideways', bubble: 'yes', sound: 1,
+  }, SETTINGS_DEFAULTS)
+  assert.equal(s.size, SIZE_MAX)
+  assert.equal(s.bubbleScale, BUBBLE_SCALE_MAX)
+  assert.equal(s.snapStrength, 0)
+  assert.equal(s.opacity, 0.25)
+  assert.equal(s.volume, 1)
+  assert.equal(s.lowThreshold, 0)
+  assert.equal(s.drunkK, 200000)
+  assert.equal(s.idleChatterMinutes, 1440)
+  assert.equal(s.idleChatterChance, 1)
+  assert.equal(s.mirror, SETTINGS_DEFAULTS.mirror)
+  assert.equal(s.bubble, SETTINGS_DEFAULTS.bubble)
+  assert.equal(s.sound, SETTINGS_DEFAULTS.sound)
+})
+
+test('设置归一化：空补丁等于默认值，且不改入参', () => {
+  const raw = { size: 1.5 }
+  const s = normalizeSettings(raw, SETTINGS_DEFAULTS)
+  assert.equal(s.size, 1.5)
+  assert.deepEqual(raw, { size: 1.5 })
+  assert.equal(normalizeSettings(null).size, SETTINGS_DEFAULTS.size)
+})
+
+test('设置归一化：镜像只认三个值', () => {
+  for (const v of ['auto', 'always', 'never']) {
+    assert.equal(normalizeSettings({ mirror: v }).mirror, v)
+  }
+  assert.equal(normalizeSettings({ mirror: 'nope' }).mirror, SETTINGS_DEFAULTS.mirror)
+})
+
+test('台词归一化：去空行、去首尾空格、截断超长、单池上限 40', () => {
+  const many = Array.from({ length: 60 }, (_, i) => 'line ' + i)
+  const out = normalizeDialogues({ idle: ['  你好  ', '', '   ', 'x'.repeat(500)], idle2: many, bogus: ['a'] })
+  assert.deepEqual(out.idle.slice(0, 2), ['你好', 'x'.repeat(200)])
+  assert.equal(out.idle.length, 2)
+  assert.equal(out.idle2, undefined, '未知池名应被丢弃')
+  assert.equal(out.bogus, undefined)
+})
+
+test('台词归一化：上限 40 句', () => {
+  const many = Array.from({ length: 60 }, (_, i) => 'line ' + i)
+  const out = normalizeDialogues({ idle: many })
+  assert.equal(out.idle.length, 40)
+})
+
+test('金额格式：小额 3 位、常规 2 位、大额 1 位、美元用 $', () => {
+  assert.equal(formatMoney(0.0123, 'CNY'), '¥0.012')
+  assert.equal(formatMoney(0.5846, 'CNY'), '¥0.58')
+  assert.equal(formatMoney(12.345, 'CNY'), '¥12.35')
+  assert.equal(formatMoney(1234.5, 'CNY'), '¥1234.5')
+  assert.equal(formatMoney(1.5, 'USD'), '$1.50')
+  assert.equal(formatMoney(NaN), '—')
+  assert.equal(formatMoney(-0.5), '-¥0.50')
+  assert.equal(formatMoney(-0.05), '-¥0.050')
+})
+
+test('气泡缩放常量：50–200 之间', () => {
+  assert.ok(BUBBLE_SCALE_MIN < BUBBLE_SCALE_MAX)
+  assert.equal(normalizeSettings({ bubbleScale: BUBBLE_SCALE_MIN - 1 }).bubbleScale, BUBBLE_SCALE_MIN)
+  assert.ok(SIZE_MIN < SIZE_MAX)
+})

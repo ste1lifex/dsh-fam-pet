@@ -1,0 +1,8 @@
+* text=auto eol=lf
+
+# 二进制素材：不做换行/文本转换，避免 diff 噪声与损坏
+*.webm binary
+*.png  binary
+*.jpg  binary
+*.gif  binary
+*.woff2 binary

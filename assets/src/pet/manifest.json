@@ -1,0 +1,244 @@
+{
+  "schema": 1,
+  "source": "Drunken Goddess Reflux - Digital Artworks (DLC)",
+  "canvas": {
+    "w": 640,
+    "h": 524
+  },
+  "fps": 24,
+  "clips": {
+    "idle_a": {
+      "file": "idle_a.webm",
+      "frames": 48,
+      "ms": 2000,
+      "loop": true,
+      "note": "待机·清醒（微笑迎宾，主循环）"
+    },
+    "lean": {
+      "file": "lean.webm",
+      "frames": 24,
+      "ms": 1000,
+      "loop": true,
+      "note": "待机·上头（脸红亢奋喘气）"
+    },
+    "idle_b2": {
+      "file": "idle_b2.webm",
+      "frames": 12,
+      "ms": 500,
+      "loop": true,
+      "note": "待机·上头（左右摇摆狂欢）"
+    },
+    "idle_c1": {
+      "file": "idle_c1.webm",
+      "frames": 6,
+      "ms": 250,
+      "loop": true,
+      "note": "待机·烂醉（桌底探头傻笑）"
+    },
+    "idle_c3": {
+      "file": "idle_c3.webm",
+      "frames": 6,
+      "ms": 250,
+      "loop": true,
+      "note": "待机·烂醉（满脸通红眼神失焦）"
+    },
+    "deal": {
+      "file": "deal.webm",
+      "frames": 13,
+      "ms": 542,
+      "loop": true,
+      "note": "思考1·低醉度（Result_A2）"
+    },
+    "deal_b": {
+      "file": "deal_b.webm",
+      "frames": 13,
+      "ms": 542,
+      "loop": true,
+      "note": "思考2·高醉度（Result_B2）"
+    },
+    "bow": {
+      "file": "bow.webm",
+      "frames": 34,
+      "ms": 1417,
+      "loop": false,
+      "note": "迎宾鞠躬（万魔殿开场）"
+    },
+    "proposal_a": {
+      "file": "proposal_a.webm",
+      "frames": 14,
+      "ms": 583,
+      "loop": false,
+      "note": "邀杯·清醒（伸手邀约）"
+    },
+    "proposal_b": {
+      "file": "proposal_b.webm",
+      "frames": 14,
+      "ms": 583,
+      "loop": false,
+      "note": "邀杯·微醺（脸红俏皮邀约）"
+    },
+    "proposal_c": {
+      "file": "proposal_c.webm",
+      "frames": 14,
+      "ms": 583,
+      "loop": false,
+      "note": "邀杯·狂醉（满脸通红痴迷邀约）"
+    },
+    "drink": {
+      "file": "drink.webm",
+      "frames": 79,
+      "ms": 3292,
+      "loop": false,
+      "note": "喝酒·清醒（优雅抿一口）"
+    },
+    "drink_a2": {
+      "file": "drink_a2.webm",
+      "frames": 86,
+      "ms": 3583,
+      "loop": false,
+      "note": "喝酒·微醺（烈酒上头电击摆拍）"
+    },
+    "drink_b1": {
+      "file": "drink_b1.webm",
+      "frames": 63,
+      "ms": 2625,
+      "loop": false,
+      "note": "喝酒·上头（高举酒杯一口闷）"
+    },
+    "drink_b2": {
+      "file": "drink_b2.webm",
+      "frames": 70,
+      "ms": 2917,
+      "loop": false,
+      "note": "喝酒·烂醉（豪饮上头电击摆拍）"
+    },
+    "drink_c1": {
+      "file": "drink_c1.webm",
+      "frames": 84,
+      "ms": 3500,
+      "loop": false,
+      "note": "喝酒·狂醉（歪倒仰头狂灌）"
+    },
+    "drink_c2": {
+      "file": "drink_c2.webm",
+      "frames": 104,
+      "ms": 4333,
+      "loop": false,
+      "note": "喝酒·极疯（仰倒滴酒融化扑屏）"
+    },
+    "cheer": {
+      "file": "cheer.webm",
+      "frames": 33,
+      "ms": 1375,
+      "loop": false,
+      "note": "举杯·清醒（优雅干杯）"
+    },
+    "cheer_b": {
+      "file": "cheer_b.webm",
+      "frames": 48,
+      "ms": 2000,
+      "loop": false,
+      "note": "举杯·上头（满脸绯红挥拳干杯）"
+    },
+    "cheer_c1": {
+      "file": "cheer_c1.webm",
+      "frames": 34,
+      "ms": 1417,
+      "loop": false,
+      "note": "举杯·狂醉（桌底飞举酒杯冒头狂笑）"
+    },
+    "cheer_c2": {
+      "file": "cheer_c2.webm",
+      "frames": 82,
+      "ms": 3417,
+      "loop": false,
+      "note": "举杯·烂醉（高举狂欢跌坐桌下）"
+    },
+    "accepted_a": {
+      "file": "accepted_a.webm",
+      "frames": 8,
+      "ms": 333,
+      "loop": false,
+      "note": "成功·清醒（欣喜认可）"
+    },
+    "accepted_b": {
+      "file": "accepted_b.webm",
+      "frames": 8,
+      "ms": 333,
+      "loop": false,
+      "note": "成功·微醺（脸红雀跃认可）"
+    },
+    "accepted_c": {
+      "file": "accepted_c.webm",
+      "frames": 8,
+      "ms": 333,
+      "loop": false,
+      "note": "成功·狂醉（眼神发疯狂喜）"
+    },
+    "victory": {
+      "file": "victory.webm",
+      "frames": 12,
+      "ms": 500,
+      "loop": false,
+      "note": "欢呼·上头（双手指枪魔性大笑）"
+    },
+    "victory_c": {
+      "file": "victory_c.webm",
+      "frames": 23,
+      "ms": 958,
+      "loop": false,
+      "note": "欢呼·狂醉（握拳狂舞疯癫大喊）"
+    },
+    "cower_a": {
+      "file": "cower_a.webm",
+      "frames": 20,
+      "ms": 833,
+      "loop": false,
+      "note": "扫兴·清醒（抱胸不满）"
+    },
+    "cower_b": {
+      "file": "cower_b.webm",
+      "frames": 20,
+      "ms": 833,
+      "loop": false,
+      "note": "扫兴·上头（脸红委屈抱胸）"
+    },
+    "puke": {
+      "file": "puke.webm",
+      "frames": 33,
+      "ms": 1375,
+      "loop": false,
+      "note": "呕吐·清醒（扭头冲到桌边吐）"
+    },
+    "puke_hold": {
+      "file": "puke_hold.webm",
+      "frames": 23,
+      "ms": 958,
+      "loop": false,
+      "note": "呕吐·微醺（捂嘴强忍反胃）"
+    },
+    "puke_b": {
+      "file": "puke_b.webm",
+      "frames": 37,
+      "ms": 1542,
+      "loop": false,
+      "note": "呕吐·上头（捂肚弯腰干呕）"
+    },
+    "puke_c": {
+      "file": "puke_c.webm",
+      "frames": 107,
+      "ms": 4458,
+      "loop": false,
+      "note": "呕吐·烂醉（剧烈反胃爆发）"
+    },
+    "puke_soul": {
+      "file": "puke_soul.webm",
+      "frames": 24,
+      "ms": 1000,
+      "loop": false,
+      "note": "呕吐·狂醉（头发倒竖黑泥倒流呕心吐魂）"
+    }
+  },
+  "poster": "poster.png",
+  "version": "omyxub"
+}

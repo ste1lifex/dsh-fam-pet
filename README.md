@@ -1,0 +1,198 @@
+# dsh-fam-pet · 梵·醺儿
+
+把《酒鬼女神的酒诡》（*Drunken Goddess Reflux*）里万魔殿的酒魔 **梵·醺儿 / Femme Soule**
+请进 DeepSeek Harness。
+
+这次她喝的不是烈酒，是你这个会话里越堆越多的上下文。
+
+> 本插件是《酒鬼女神的酒诡》的**非官方同人作品**，与 Alliance Arts / WHO YOU 无隶属或背书关系。
+> *A fan work of “Drunken Goddess Reflux”. Not affiliated with or endorsed by the rights holders.*
+
+<div align="center">
+  <img src="docs/preview/panel.png" alt="设置面板：大小、透明度、气泡大小、吸附强度、音量、镜像" width="520" />
+</div>
+
+> [!WARNING]
+> **素材不在开源许可内**：`assets/pet/*.webm` 与 `icon.png` 来自游戏官方素材
+> ，权利归 **Alliance Arts / WHO YOU** 及原权利人，
+> **不属于 MIT 授权**，不得再分发到素材站、不得训练 AI、不得铸造成 NFT、不得商用。
+> 详见 [`NOTICE.md`](NOTICE.md)。
+
+---
+
+## 她能干什么
+
+33 段动画按「当前激活会话的上下文占用」分档挑，一张表看完：**左边是触发点，右边三列是三个档位**。
+单元格里是画册里的动作名（`/` 表示随机取一个）。
+
+| 触发位置 | 档位一 · <30%（清醒 / 微醺） | 档位二 · 30–60%（上头） | 档位三 · >60%（烂醉 / 狂醉） |
+|---|---|---|---|
+| 待机 `idle` | Standby_B01 | Standby_B02 | Standby_C03 |
+| 思考 `think` | Result_A2 | Result_B2 | Result_B2 |
+| 点击 `interact` | 0–14%：Proposal_A / ProposalAccepted_A<br>15–29%：Proposal_B / ProposalAccepted_B | Victory_B / ProposalAccepted_B / Proposal_B | 61–79%：Proposal_C / ProposalAccepted_C / Result_C<br>80–100%：Proposal_C / ProposalAccepted_C / Cheers_C1 / Result_C |
+| 上下文压缩 `compaction` | 随机 Puke_01 / Puke_02 | 随机 Puke_01 / Puke_02 | 随机 Puke_01 / Puke_02 |
+| 烧 token 喝酒 `drink` | 0–14%：Drink_A1<br>15–29%：Drink_A2 / Drink_A1 | Drink_B1 / Drink_B2 | 61–79%：Drink_B2 / Drink_C1<br>80–100%：Drink_C2 / Drink_C1 |
+| 一轮结束 / 充值 `cheer` | Cheers_A | Cheers_B | 61–79%：Cheers_C2 / Cheers_B<br>80–100%：Cheers_C1 / Cheers_C2 |
+| 被打断 / 余额见底 `interrupt` | Result_A1 | Result_B1 | 61–79%：Puke_03 / Result_B1<br>80–100%：Puke_02 / Puke_03 |
+| 工具成功 `victory` | 0–14%：ProposalAccepted_A<br>15–29%：ProposalAccepted_B / Victory_B | Victory_B / ProposalAccepted_B | Result_C / ProposalAccepted_C |
+| 工具失败 / 报错 `puke` | 0–14%：Puke_01 / Puke_03<br>15–29%：Puke_03 / Puke_01 | Puke_02 / Puke_01 | 61–79%：Puke_04 / Puke_02<br>80–100%：Puke_05 / Puke_04 |
+| 开屏迎宾 `bow` | Bow | Proposal_B / Bow | 61–79%：Proposal_B / Cheers_B<br>80–100%：Cheers_C1 / Proposal_C |
+
+- 单次烧 token ≥ 50k 时，前两档的喝酒改成 `Drink_A2`（烈酒上头那口）。
+- `>60%` 且她正在待机时，点她不会走 `interact`，而是播 `Standby_C01` 并蠕动到屏幕另一侧。
+- 一次动作的冷却：压缩 4s、呕吐 14s、打断 6s、欢呼 10s、干杯 9s、喝酒 5.5s、点击 1.4s、迎宾 3s。
+- 表里的动作名就是 `tools/build-pet-assets.py` 的 `CLIPS` 表里的 GIF 名（去掉 `FemmeSoule_` 前缀）；
+  档位与片段池的对应写在 `assets/src/pet/machine.js` 的 `OVERLAY_POOLS` / `idleClipForContext()`。
+
+## 两种入口
+
+| 入口 | 怎么开 | 管什么 |
+|---|---|---|
+| **右键桌宠** | 右键点她身上 | 大小、透明度、气泡大小、吸附强度、镜像、音效、音量、报账、归位 |
+| **DSH 设置 → 梵·醺儿** | 设置里左栏 | 余额阈值、闲时闲聊节奏、**台词库** |
+
+对话台词两处都能改，见下面「台词」。
+
+## 醉度是怎么算的
+
+醉度直接等于 **DSH 当前激活会话的上下文使用量（%）**（与输入框旁的上下文圆环同源，切换激活会话立即切换）：
+
+| 阶段 | 上下文使用量 | 她的状态 |
+|---|---|---|
+| 清醒 | 0%–14% | 优雅病娇，说话最体面 |
+| 微醺 | 15%–29% | 脸红粘人，语气开始发飘 |
+| 上头 | 30%–60% | 亢奋摇摆，规则开始不算数 |
+| 烂醉 | 61%–79% | 通红失焦、歪倒狂灌 |
+| 狂醉 | 80%–100% | 画风崩坏：桌底飞举、仰倒融化、呕心吐魂 |
+
+- 触发**上下文压缩**时，她会随机播 `Puke_01` 或 `Puke_02`；压缩后上下文占比下降，醉度也跟着自然回落醒酒。
+
+## 台词
+
+台词是**独立的数据文件**，改完刷新页面就生效，不用重新构建插件。
+
+- **可编辑文件**：[`assets/lines.json`](assets/lines.json) —— 21 个池子、122 句，按触发场景分组。
+- **人话版对照表**：[`docs/LINES.md`](docs/LINES.md) —— 由 `node tools/lines-doc.mjs` 从 json 生成，
+  每个池子带一句「什么时候会说」的说明，适合通读和润色。
+- **在界面里改**：DSH 设置 → 梵·醺儿桌宠 → 台词库，选池子、一行一句地改；
+  这一份存进 `$DSH_HOME/.dshfam.json`，优先级高于 `assets/lines.json`，点「清空（回落内置）」即可退回。
+- 池子支持热更：客户端启动时以 `no-store` 拉 `assets/lines.json`，改完 `Ctrl+R` 就行。
+
+写作口径（原台词参考）：
+
+> 「亲爱的，死掉吧？死掉，然后永远和我在一起吧？」
+
+
+## 安装
+
+在 **插件 → Add plugin** 里填仓库地址：
+
+```text
+https://github.com/ste1lifex/dsh-fam-pet
+```
+
+或者手动编辑 profile 的 `package.json`，加依赖并写进 `dsh.profile.bundles`：
+
+```json
+{
+  "dependencies": { "dsh-fam-pet": "github:ste1lifex/dsh-fam-pet" },
+  "dsh": { "profile": { "bundles": ["dsh-fam-pet"] } }
+}
+```
+
+本地开发时把依赖换成目录路径：`"dsh-fam-pet": "link:<本仓库路径>"`，再 `node tools/build-client.mjs` 构建。
+
+卸载：在插件管理里删掉这个 bundle，再删掉 `$DSH_HOME/.dshfam.json` 与浏览器 localStorage 里的 `dshfam-*` 即可。
+
+## 项目结构
+
+```text
+├── cordis.patch.yml             # bundle 入口（一行 insert）
+├── package.json                 # dsh.bundle.patch + dsh.client.platform=web
+├── icon.png                     # 插件图标（角色面部）
+├── locale/{zh,en}.json          # 插件管理里的标题/描述/详情路径
+├── lib/                         # 宿主半侧（Node，仅内置模块）
+│   ├── index.js                 #   装配：store + events + routes
+│   ├── store.js                 #   运行时状态 / 花费 / 醉度 / 落盘 / 余额轮询
+│   ├── events.js                #   DSH 事件订阅（session/event、tools/result…）
+│   ├── routes.js                #   /dsh-fam/{ping,state,config,assets/*}
+│   ├── period.js                #   峰谷时段（北京时间，含节假日表）
+│   ├── billing.js               #   token → 元（纯函数）
+│   └── client.js                #   esbuild 产出的自包含客户端 bundle（勿手改）
+├── assets/
+│   ├── lines.json               # ★ 台词库（改这里，刷新即生效）
+│   ├── pet/*.webm               # 33 段 VP9-alpha 透明动画 + 海报 + NOTICE.md（运行必需的全部）
+│   └── src/                     # 客户端源码（打包进 lib/client.js）
+│       ├── client-entry.js      #   注册 shell.overlay / settings.section
+│       ├── main.js              #   组合根：DOM、位置、事件接线
+│       ├── core/                #   常量、本机设置、位置锚点、WebAudio 音效
+│       ├── pet/                 #   播放器、状态机、台词
+│       ├── render/hit-test.js   #   从海报 alpha 生成命中掩码
+│       ├── ui/                  #   气泡、右键面板、DSH 设置页
+│       ├── input/drag.js        #   点击 / 拖拽 / 右键（含交互冻结）
+│       └── io/state.js          #   /state 轮询与事件差分
+├── docs/
+│   ├── DETAIL.md                # 插件管理详情页
+│   └── LINES.md                 # 台词人话版（生成物）
+├── tools/
+│   ├── build-client.mjs         # 打 lib/client.js
+│   ├── build-pet-assets.py      # GIF → 透明 WebM（抠白底 + 统一画布）
+│   └── lines-doc.mjs            # lines.json → docs/LINES.md
+└── tests/                       # node --test，46 个用例
+```
+
+## 开发
+
+| 改了什么 | 怎么生效 |
+|---|---|
+| `assets/src/**` | `node tools/build-client.mjs` → 刷新页面 |
+| `assets/lines.json` | 刷新页面（不用构建） |
+| `lib/*.js`（除 client.js） | 在插件管理里停用→启用，重读模块 |
+| `cordis.patch.yml` | 重启 DSH |
+| `assets/pet/*` | 重新跑 `python tools/build-pet-assets.py` → `node tools/build-client.mjs`（版本号会写进 manifest） |
+
+```bash
+node --test "tests/*.test.mjs"     # 38 个用例：峰谷/计费/醉度/设置归一化/状态机/气泡与面板接线
+node tools/lines-doc.mjs           # 重生成 docs/LINES.md
+```
+
+### 重新生成动画
+
+重建需要你自己买的数字画册（DLC）解出来的素材目录：
+
+```bash
+python tools/build-pet-assets.py --artbook <DigitalArtbook 目录>   # 自动找里面的 GIF/
+python tools/build-pet-assets.py --artbook <任意扁平 GIF 目录>      # 也直接认
+python tools/build-pet-assets.py --artbook <画册> --only deal,puke_c   # 只重编某几段
+```
+
+输出到 `assets/pet/`（640×524、VP9-alpha、24fps）。
+
+流程：按底色精确匹配抠掉白底 → 边缘 2px 做覆盖率反混合（避免深色界面上的白边）→
+所有片段裁到同一画布（换状态时角色不跳）→ 交给 ffmpeg 编成 `libvpx-vp9 + yuva420p`，
+成品落在 `assets/pet/`；`CLIPS` 表里每一行就是「哪支官方 GIF → 哪段动作、什么用途」。
+
+## 已知边界
+
+- 只在 **Web 界面**（`shell.overlay`）显示；窄窗口里气泡会翻到她下方。
+- 动画是 24fps 的竖构图半身，素材底边本来是齐的，界面用一层遮罩柔化；
+  大小拉到 220% 会略微发虚（素材 640px 宽）。
+- 不同动作的取景由素材决定，切换时她的「镜头大小」会有变化（游戏本体也是这样）。
+- 余额来自宿主账号服务；未登录时气泡显示「未登录」，其它功能不受影响。
+- 音效是 WebAudio 现场合成的三个短音（碰杯 / 气泡 / 打嗝），没有音频文件；浏览器拦截自动播放时，点她一下之后才响。
+- `assets/lines.json` 与设置页的台词合并顺序：内置 → `lines.json` → 设置页覆盖，后者优先。
+
+## 许可
+
+| 范围 | 许可 |
+|---|---|
+| 代码（`lib/`、`assets/src/`、`tools/`、`tests/` 等） | **MIT**，见 [`LICENSE`](LICENSE) |
+| `assets/pet/*.webm`、`icon.png`（角色动画与形象） | **不在 MIT 范围内**，权利归 Alliance Arts / WHO YOU 及原权利人，仅限同人性质的个人使用 |
+| `assets/lines.json`、`docs/`、`README` 的文字 | 随代码 MIT（其中角色台词属同人创作，角色仍归原权利人） |
+
+- 本插件是**非官方同人作品**，遵循官方 [Fan Content & Streaming Guidelines](https://alliance-arts.co.jp/en/news-detail/2794/)：
+  已按指引标注同人身份；**不用于训练生成式 AI / NFT / 商业用途**；不发布到 Steam / Epic / 主机 / 应用商店。
+- 仓库里的官方素材是 `assets/pet/` 的 33 段成品动画（6.1 MB）、海报与 `icon.png`。
+- 素材来源、官方指引条款与撤回承诺见 [`NOTICE.md`](NOTICE.md)。
+- 第三方（仅构建期）：esbuild（MIT）、ffmpeg（LGPL/GPL）、Pillow（HPND）、numpy（BSD）、scipy（BSD，可选）。
+  运行期零第三方依赖。

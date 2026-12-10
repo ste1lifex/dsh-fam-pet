@@ -1,0 +1,7 @@
+node_modules/
+tools/__pycache__/
+__pycache__/
+
+# 本地素材源（数字画册 / 原始 GIF），仅供重建 assets/pet 用
+DigitalArtbook/
+assets/source-gifs/
