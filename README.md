@@ -74,7 +74,7 @@
 - **可编辑文件**：[`assets/lines.json`](assets/lines.json) —— 21 个池子、122 句，按触发场景分组。
 - **人话版对照表**：[`docs/LINES.md`](docs/LINES.md) —— 由 `node tools/lines-doc.mjs` 从 json 生成，
   每个池子带一句「什么时候会说」的说明，适合通读和润色。
-- **在界面里改**：DSH 设置 → 梵·醺儿桌宠 → 台词库，选池子、一行一句地改；
+- **在界面里改**：DSH 设置 → 梵·醺儿 → 台词库，选池子、一行一句地改；
   这一份存进 `$DSH_HOME/.dshfam.json`，优先级高于 `assets/lines.json`，点「清空（回落内置）」即可退回。
 - 池子支持热更：客户端启动时以 `no-store` 拉 `assets/lines.json`，改完 `Ctrl+R` 就行。
 
@@ -152,7 +152,7 @@ https://github.com/ste1lifex/dsh-fam-pet
 | `assets/pet/*` | 重新跑 `python tools/build-pet-assets.py` → `node tools/build-client.mjs`（版本号会写进 manifest） |
 
 ```bash
-node --test "tests/*.test.mjs"     # 38 个用例：峰谷/计费/醉度/设置归一化/状态机/气泡与面板接线
+node --test "tests/*.test.mjs"     # 46 个用例：峰谷/计费/醉度/设置归一化/状态机/气泡与面板接线
 node tools/lines-doc.mjs           # 重生成 docs/LINES.md
 ```
 
