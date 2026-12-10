@@ -25,7 +25,8 @@
     "cordis.patch.yml",
     "README.md",
     "NOTICE.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build:client": "node tools/build-client.mjs",

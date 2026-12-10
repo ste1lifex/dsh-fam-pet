@@ -152,6 +152,10 @@ https://github.com/ste1lifex/dsh-fam-pet
 | `cordis.patch.yml` | 重启 DSH |
 | `assets/pet/*` | 重新跑 `python tools/build-pet-assets.py` → `node tools/build-client.mjs`（版本号会写进 manifest） |
 
+从本地 `link:` 安装切到 `github:` 安装时，Windows 上 pnpm 可能报 `ERR_PNPM_EPERM`（旧链接占着目标路径）。
+先 `remove_bundle` 再装；**更稳的做法是先在 `node_modules` 里手动删掉那个链接**，全新安装不会遇到。
+
+
 ```bash
 node --test "tests/*.test.mjs"     # 46 个用例：峰谷/计费/醉度/设置归一化/状态机/气泡与面板接线
 node tools/lines-doc.mjs           # 重生成 docs/LINES.md
