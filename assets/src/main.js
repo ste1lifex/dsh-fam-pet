@@ -426,7 +426,6 @@ export function startPet(mountContainer, options) {
     layout()
     if (sizeChanged) reflowPosition(true)
     panel.sync()
-    if (panel.isOpen) panel.place()
     if (bubble.visible) bubble.follow()
     if (!settings.bubble) bubble.hide()
   }

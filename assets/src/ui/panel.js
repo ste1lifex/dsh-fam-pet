@@ -10,7 +10,7 @@ import { clamp } from '../core/env.js'
 const STYLE_ID = 'dshfam-panel-style'
 
 const CSS = `
-#dshfam-panel{position:fixed;z-index:2147481985;width:236px;
+#dshfam-panel{position:fixed;z-index:2147482010;width:236px;
   font:12px/1.45 ui-sans-serif,system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
   color:#ecd9e6;background:linear-gradient(180deg,#2b1d33,#1a1120);
   border:2px solid #f0a2c0;border-radius:14px;
