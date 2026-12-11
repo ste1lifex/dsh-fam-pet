@@ -254,6 +254,14 @@ export function createMachine(opts) {
       }, durationMs)
     } else {
       player.play(clip, { loop: false })
+      // 兜底：浏览器偶发漏掉 <video> 的 ended（播放被中断、解码卡住、元素报错），
+      // 状态机会一直停在 overlay 上、画面留在空白层。按片段时长 + 1.2s 强制收尾。
+      const meta = manifest && manifest.clips ? manifest.clips[clip] : null
+      const fallbackMs = (meta && Number(meta.ms) > 0 ? Number(meta.ms) : 2000) + 1200
+      overlayTimer = setTimeout(function () {
+        overlayTimer = 0
+        onClipEnd()
+      }, fallbackMs)
     }
   }
 

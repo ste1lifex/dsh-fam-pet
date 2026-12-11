@@ -8,6 +8,7 @@ import {
   computePeriod, nextPeriodChangeAt, bjDayKey, holidaysOutdated, HOLIDAY_VALLEY,
 } from '../lib/period.js'
 import { costOf, priceFor, tokenCount, PRICES, DEFAULT_PRICE } from '../lib/billing.js'
+import { cacheControlFor } from '../lib/routes.js'
 import {
   drunkPercent, drunkStage, drunkLevel, DRUNK_STAGES,
   normalizeSettings, normalizeDialogues, formatMoney, SETTINGS_DEFAULTS,
@@ -175,4 +176,12 @@ test('气泡缩放常量：50–200 之间', () => {
   assert.ok(BUBBLE_SCALE_MIN < BUBBLE_SCALE_MAX)
   assert.equal(normalizeSettings({ bubbleScale: BUBBLE_SCALE_MIN - 1 }).bubbleScale, BUBBLE_SCALE_MIN)
   assert.ok(SIZE_MIN < SIZE_MAX)
+})
+
+test('静态资源缓存策略：动画/海报长缓存，台词库保持 no-store', () => {
+  const LONG = 'public, max-age=31536000, immutable'
+  assert.equal(cacheControlFor('pet/deal.webm'), LONG)
+  assert.equal(cacheControlFor('pet/poster.png'), LONG)
+  assert.equal(cacheControlFor('pet/NOTICE.md'), LONG)
+  assert.equal(cacheControlFor('lines.json'), 'no-store')
 })

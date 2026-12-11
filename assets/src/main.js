@@ -742,8 +742,8 @@ export function startPet(mountContainer, options) {
       const placed = resolveAnchoredPos(stored, viewport(), box(), settings.snapStrength, MARGIN)
       layout()
       commitPlacement(placed, !stored || !stored.anchor)
+      // 按保存的透明度淡入；不要在这里硬写 opacity=1，否则设置里的透明度重启后失效
       applyOpacity()
-      host.style.opacity = '1'
       running = true
       window.__dshFamPet.phase = 'running'
       machine.start()

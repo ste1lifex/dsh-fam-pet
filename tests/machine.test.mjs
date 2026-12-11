@@ -298,3 +298,34 @@ test('会话快照里挑「现在这个」：running 优先，其次 updatedAt �
   assert.equal(pickActiveSessionId({ ids: [], byId: {} }), null)
   assert.equal(pickActiveSessionId(null), null)
 })
+
+test('单次动作漏掉 ended：按片段时长 + 1.2s 兜底回到待机', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { player, machine } = build()
+  machine.start()
+  player.calls.length = 0
+  assert.equal(machine.fire('puke'), true)
+  const clip = player.name
+  assert.equal(machine.overlay, 'puke')
+  assert.equal(player.looping, false)
+  const wait = MANIFEST.clips[clip].ms + 1200
+  t.mock.timers.tick(wait - 1)
+  assert.equal(machine.overlay, 'puke', '没到时长不该提前收尾')
+  t.mock.timers.tick(1)
+  assert.equal(machine.overlay, null, '兜底到点必须回到待机')
+  assert.equal(player.name, idleClipForContext(null))
+  machine.dispose()
+})
+
+test('兜底收尾之后，排队的动作会接着播', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { player, machine } = build()
+  machine.start()
+  assert.equal(machine.fire('puke'), true)
+  assert.equal(machine.fire('cheer'), false)
+  assert.equal(player.name.startsWith('puke'), true)
+  const wait = MANIFEST.clips[player.name].ms + 1200
+  t.mock.timers.tick(wait)
+  assert.equal(machine.overlay, 'cheer', '队列里的动作要在兜底收尾后接上')
+  machine.dispose()
+})

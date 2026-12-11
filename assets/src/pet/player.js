@@ -39,10 +39,11 @@ export function createPlayer(opts) {
       'will-change:opacity',
     ].join(';')
     v.addEventListener('error', function () {
+      // 加载失败：先把海报露出来当兜底（只告警一次，避免刷屏）
+      if (poster) poster.style.opacity = '1'
       if (failed) return
       failed = true
       warn('角色动画加载失败，回落到静态海报', v.currentSrc || v.src)
-      if (poster) poster.style.opacity = '1'
       onFail(v.currentSrc || v.src)
     })
     return v
@@ -65,6 +66,7 @@ export function createPlayer(opts) {
   for (const v of videos) stage.appendChild(v)
 
   let front = 0        // 当前可见的那一层
+  let swapSeq = 0      // 换层令牌：连点/快速切动作时作废过期的换层
   let currentName = null
   let currentLoop = false
   let paused = false
@@ -101,11 +103,20 @@ export function createPlayer(opts) {
     const back = 1 - front
     const incoming = videos[back]
     const outgoing = videos[front]
+    const seq = ++swapSeq
     currentName = name
     currentLoop = !!loop
 
     incoming.loop = !!loop
-    incoming.src = urlOf(clip)
+    // A→B→A 这种来回切：这一层已经加载过同一支片段就直接复用，不再重新拉流/解码。
+    const url = urlOf(clip)
+    const reused = incoming.dataset.srcUrl === url && incoming.readyState >= 2
+    if (!reused) {
+      // 新层在拿到画面之前保持透明：旧层再多露一会儿，绝不出现「两层都透明」的空屏
+      incoming.style.opacity = '0'
+      incoming.src = url
+      incoming.dataset.srcUrl = url
+    }
     try { incoming.currentTime = 0 } catch (err) {}
     const starting = incoming.play()
     if (starting && starting.catch) {
@@ -117,17 +128,47 @@ export function createPlayer(opts) {
       })
     }
 
-    incoming.style.opacity = '1'
-    outgoing.style.opacity = '0'
-    // 淡出结束后把旧的那层停掉，避免两条流同时解码。
-    const old = outgoing
-    setTimeout(function () {
-      if (old !== videos[front]) {
-        try { old.pause() } catch (err) {}
+    // 真正换层：新层有画面了才把旧层淡出。
+    function swap() {
+      if (seq !== swapSeq) return // 已经有更新的切换，这次作废
+      incoming.style.opacity = '1'
+      outgoing.style.opacity = '0'
+      front = back
+      show()
+      // 淡出结束后把旧的那层停掉，避免两条流同时解码。
+      const old = outgoing
+      setTimeout(function () {
+        if (old !== videos[front]) {
+          try { old.pause() } catch (err) {}
+        }
+      }, FADE_MS + 40)
+    }
+
+    if (incoming.readyState >= 2) {
+      // 已缓存过、立刻就有画面
+      swap()
+    } else {
+      let settled = false
+      const settle = function () {
+        if (settled) return
+        settled = true
+        incoming.removeEventListener('loadeddata', settle)
+        incoming.removeEventListener('error', aborted)
+        swap()
       }
-    }, FADE_MS + 40)
-    front = back
-    show()
+      const aborted = function () {
+        // 加载失败：保留旧层画面，别把屏切空（海报由 error 监听兜底露出）
+        if (settled) return
+        settled = true
+        incoming.removeEventListener('loadeddata', settle)
+        incoming.removeEventListener('error', aborted)
+      }
+      incoming.addEventListener('loadeddata', settle)
+      incoming.addEventListener('error', aborted)
+      // 兜底：600ms 还没解出画面也照切，宁可短暂空白也不能一直停在旧画面上
+      setTimeout(settle, 600)
+    }
+
     log('动作 → ' + name + (loop ? '（循环）' : ''))
     return true
   }
