@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Femme Soule",
-    "description": "Bring Femme Soule, the Pandemonium drinking demon from Drunken Goddess Reflux, into DeepSeek Harness. Drag her anywhere over the chat, click her for in-character banter along with today's spend, balance, and drunkenness, or right-click to adjust size, opacity, bubble, and sound. Her drunkenness follows your active session's context usage—getting tipsier and wilder as context fills up, slowly wriggling across to the other side of the screen if you poke her while wasted, and sobering up whenever compaction kicks in. Customize her dialogue and alert threshold under Settings → 梵·醺儿. Web UI only; animations are converted from your local Digital Artworks DLC for personal use.",
+    "description": "Bring Femme Soule, the Pandemonium drinking demon from Drunken Goddess Reflux, into DeepSeek Harness. Drag her anywhere over the chat, click her for in-character banter along with today's spend, balance, and drunkenness, or right-click to adjust size, opacity, bubble, and sound. Her drunkenness follows your active session's context usage—getting tipsier and wilder as context fills up, slowly wriggling across to the other side of the screen if you poke her while wasted, and sobering up whenever compaction kicks in. Customize her dialogue and alert threshold under Settings → 梵·醺儿. The web pet steps aside when the optional Windows companion starts and returns when it quits. Animations are adapted from the Digital Artworks DLC for personal use.",
     "detail": "docs/DETAIL.md"
   }
 }

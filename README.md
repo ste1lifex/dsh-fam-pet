@@ -1,11 +1,11 @@
 # dsh-fam-pet · 梵·醺儿
 
 把《酒鬼女神的酒诡》（*Drunken Goddess Reflux*）里万魔殿的酒魔 **梵·醺儿 / Femme Soule**
-请进 DeepSeek Harness。
+请进 DeepSeek Harness，或让她在 Windows 桌面上陪你用 DeepSeek 和 Codex。
 
 这次她喝的不是烈酒，是你这个会话里越堆越多的上下文。
 
-> 本插件是《酒鬼女神的酒诡》的**非官方同人作品**，与 Alliance Arts / WHO YOU 无隶属或背书关系。
+> 本项目是《酒鬼女神的酒诡》的**非官方同人作品**，与 Alliance Arts / WHO YOU 无隶属或背书关系。
 > *A fan work of “Drunken Goddess Reflux”. Not affiliated with or endorsed by the rights holders.*
 
 <div align="center">
@@ -21,9 +21,22 @@
 
 ---
 
+## 选择运行方式
+
+| 想在哪里用 | 怎么开始 | 会跟随什么 |
+|---|---|---|
+| DSH 聊天界面 | 在「插件 → Add plugin」输入 `https://github.com/ste1lifex/dsh-fam-pet` | 当前激活的 DSH 会话 |
+| Windows 桌面 | 按[桌面版说明](desktop/README.md)从源码构建，需要 WebView2 | 本机 Codex、DSH，或在两者间自动切换 |
+
+只用 Codex 时，无需安装 DSH 或额外的 Codex 插件。桌面版根据本地日志活动判断正在使用的会话，多会话并行时可能与前台标签不同。
+
+要跟随 DeepSeek，请在同一台 Windows 电脑、同一用户下打开新版 DSH 插件。桌面版启动后，网页里的醺儿会自动收起。单击系统托盘头像可暂时隐藏桌宠，右键选择「退出」后，网页里的醺儿会在几秒内回来。
+
+桌面版右键面板显示两端的会话名，以及 DSH 今日花费、token 数、余额和峰谷时段，Codex 五小时和每周额度的已用比例。录屏前可以关闭「气泡会话名」和「气泡用量」，打开菜单时仍能看到这些信息。详见[数据与隐私](NOTICE.md#5-数据与隐私)。
+
 ## 她能干什么
 
-33 段动画按「当前激活会话的上下文占用」分档挑，一张表看完：**左边是触发点，右边三列是三个档位**。
+两端共用 33 段动画。下表列出 DSH 插件的触发条件，桌面版可触发的动作取决于所跟随的应用能提供哪些事件。
 单元格里是画册里的动作名（`/` 表示随机取一个）。
 
 | 触发位置 | 档位一 · <30%（清醒 / 微醺） | 档位二 · 30–60%（上头） | 档位三 · >60%（烂醉 / 狂醉） |
@@ -40,23 +53,25 @@
 | 开屏迎宾 `bow` | Bow | Proposal_B / Bow | 61–79%：Proposal_B / Cheers_B<br>80–100%：Cheers_C1 / Proposal_C |
 
 - 单次烧 token ≥ 50k 时，前两档的喝酒改成 `Drink_A2`（烈酒上头那口）。
-- `>60%` 且她正在待机时，点她不会走 `interact`，而是播 `Standby_C01` 并蠕动到屏幕另一侧。
+- 上下文占用超过 60% 且她正在待机时，点她会播 `Standby_C01` 并蠕动到另一侧。桌面版只在当前显示器内移动，右键可关闭「移动彩蛋」。
 - 一次动作的冷却：压缩 4s、呕吐 14s、打断 6s、欢呼 10s、干杯 9s、喝酒 5.5s、点击 1.4s、迎宾 3s。
 - 表里的动作名就是 `tools/build-pet-assets.py` 的 `CLIPS` 表里的 GIF 名（去掉 `FemmeSoule_` 前缀）；
   档位与片段池的对应写在 `assets/src/pet/machine.js` 的 `OVERLAY_POOLS` / `idleClipForContext()`。
 
-## 两种入口
+## 设置入口
 
 | 入口 | 怎么开 | 管什么 |
 |---|---|---|
-| **右键桌宠** | 右键点她身上 | 大小、透明度、气泡大小、吸附强度、镜像、音效、音量、报账、归位 |
+| **两端通用** | 右键点她身上 | 大小、透明度、气泡大小与驻留、常驻气泡、移动彩蛋、吸附强度、镜像、音效、音量、归位 |
+| **DSH 插件** | 右键 → 报账 | 播报花费与余额 |
+| **Windows 桌面版** | 右键角色或托盘头像 → 设置 | 状态跟随、气泡会话名与用量、始终置顶、退出。当前显示器有前台全屏应用时自动暂停 |
 | **DSH 设置 → 梵·醺儿** | 设置里左栏 | 余额阈值、闲时闲聊节奏、**台词库** |
 
-对话台词两处都能改，见下面「台词」。
+两端分别保存设置。DSH 设置页里的台词覆盖只对插件生效。
 
 ## 醉度是怎么算的
 
-醉度直接等于 **DSH 当前激活会话的上下文使用量（%）**（与输入框旁的上下文圆环同源，切换激活会话立即切换）：
+醉度取决于**所跟随会话的上下文占用**。DSH 使用输入框旁上下文圆环的同一数据源。Codex 用最近一次请求的 token 数除以模型上下文窗口来估算，五小时和每周额度不参与计算。
 
 | 阶段 | 上下文使用量 | 她的状态 |
 |---|---|---|
@@ -70,7 +85,7 @@
 
 ## 台词
 
-台词是**独立的数据文件**，改完刷新页面就生效，不用重新构建插件。
+DSH 插件可刷新页面加载台词。桌面版在构建时嵌入台词，修改后需重新构建桌面版。
 
 - **可编辑文件**：[`assets/lines.json`](assets/lines.json) —— 21 个池子、122 句，按触发场景分组。
 - **人话版对照表**：[`docs/LINES.md`](docs/LINES.md) —— 由 `node tools/lines-doc.mjs` 从 json 生成，
@@ -84,7 +99,7 @@
 > 「亲爱的，死掉吧？死掉，然后永远和我在一起吧？」
 
 
-## 安装
+## 安装 DSH 插件
 
 在 **插件 → Add plugin** 里填仓库地址：
 
@@ -112,7 +127,9 @@ https://github.com/ste1lifex/dsh-fam-pet
 ├── package.json                 # dsh.bundle.patch + dsh.client.platform=web
 ├── icon.png                     # 插件图标（角色面部）
 ├── locale/{zh,en}.json          # 插件管理里的标题/描述/详情路径
-├── lib/                         # 宿主半侧（Node，仅内置模块）
+├── desktop/                     # Windows 桌面版源码、构建脚本与自检
+├── lib/                         # DSH 宿主逻辑与客户端入口
+│   ├── desktop.js               #   本机桌面版在线探测与状态摘要
 │   ├── index.js                 #   装配：store + events + routes
 │   ├── store.js                 #   运行时状态 / 花费 / 醉度 / 落盘 / 余额轮询
 │   ├── events.js                #   DSH 事件订阅（session/event、tools/result…）
@@ -139,10 +156,12 @@ https://github.com/ste1lifex/dsh-fam-pet
 │   ├── build-client.mjs         # 打 lib/client.js
 │   ├── build-pet-assets.py      # GIF → 透明 WebM（抠白底 + 统一画布）
 │   └── lines-doc.mjs            # lines.json → docs/LINES.md
-└── tests/                       # node --test，46 个用例
+└── tests/                       # Node 测试，Rust 测试随桌面版源码存放
 ```
 
 ## 开发
+
+先在仓库根目录执行 `npm install --no-package-lock` 安装开发依赖。下表适用于 DSH 插件。为支持直接从 GitHub 安装，修改客户端源码后请同步更新仓库已有的 `lib/client.js`。修改共享代码也要按[桌面版构建步骤](desktop/README.md)验证。
 
 | 改了什么 | 怎么生效 |
 |---|---|
@@ -157,7 +176,8 @@ https://github.com/ste1lifex/dsh-fam-pet
 
 
 ```bash
-node --test "tests/*.test.mjs"     # 46 个用例：峰谷/计费/醉度/设置归一化/状态机/气泡与面板接线
+npm run check
+npm test                          # 计费、状态机、气泡、面板、双端联动与来源选择
 node tools/lines-doc.mjs           # 重生成 docs/LINES.md
 ```
 
@@ -179,7 +199,7 @@ python tools/build-pet-assets.py --artbook <画册> --only deal,puke_c   # 只�
 
 ## 已知边界
 
-- 只在 **Web 界面**（`shell.overlay`）显示；窄窗口里气泡会翻到她下方。
+- DSH 插件只在 **Web 界面**（`shell.overlay`）显示，窄窗口里气泡会翻到她下方。桌面版目前仅验证了 Windows x64。
 - 动画是 24fps 的竖构图半身，素材底边本来是齐的，界面用一层遮罩柔化；
   大小拉到 220% 会略微发虚（素材 640px 宽）。
 - 不同动作的取景由素材决定，切换时她的「镜头大小」会有变化（游戏本体也是这样）。
@@ -191,7 +211,7 @@ python tools/build-pet-assets.py --artbook <画册> --only deal,puke_c   # 只�
 
 | 范围 | 许可 |
 |---|---|
-| 代码（`lib/`、`assets/src/`、`tools/`、`tests/` 等） | **MIT**，见 [`LICENSE`](LICENSE) |
+| 代码（`lib/`、`assets/src/`、`desktop/`、`tools/`、`tests/` 等） | **MIT**，见 [`LICENSE`](LICENSE) |
 | `assets/pet/*.webm`、`icon.png`（角色动画与形象） | **不在 MIT 范围内**，权利归 Alliance Arts / WHO YOU 及原权利人，仅限同人性质的个人使用 |
 | `assets/lines.json`、`docs/`、`README` 的文字 | 随代码 MIT（其中角色台词属同人创作，角色仍归原权利人） |
 
@@ -199,5 +219,4 @@ python tools/build-pet-assets.py --artbook <画册> --only deal,puke_c   # 只�
   已按指引标注同人身份；**不用于训练生成式 AI / NFT / 商业用途**；不发布到 Steam / Epic / 主机 / 应用商店。
 - 仓库里的官方素材是 `assets/pet/` 的 33 段成品动画（6.1 MB）、海报与 `icon.png`。
 - 素材来源、官方指引条款与撤回承诺见 [`NOTICE.md`](NOTICE.md)。
-- 第三方（仅构建期）：esbuild（MIT）、ffmpeg（LGPL/GPL）、Pillow（HPND）、numpy（BSD）、scipy（BSD，可选）。
-  运行期零第三方依赖。
+- DSH 插件使用宿主和 Node 内置模块。桌面版使用 Tauri 2 与系统 WebView2 Runtime，依赖说明见 [NOTICE.md](NOTICE.md#6-第三方)。

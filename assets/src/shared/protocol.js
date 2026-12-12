@@ -126,6 +126,12 @@ export const SETTINGS_DEFAULTS = Object.freeze({
   mirror: 'auto',
   size: 1,
   bubble: true,
+  bubbleTitle: true,
+  bubbleUsage: true,
+  bubbleDwell: 0,
+  bubblePersist: false,
+  topmost: true,
+  scoot: true,
   bubbleScale: BUBBLE_SCALE_BASE,
   snapStrength: SNAP_STRENGTH_MAX,
   opacity: 1,
@@ -141,6 +147,11 @@ export function normalizeSettings(raw, base) {
   const size = Number(raw.size)
   if (Number.isFinite(size)) out.size = Math.min(SIZE_MAX, Math.max(SIZE_MIN, size))
   if (typeof raw.bubble === 'boolean') out.bubble = raw.bubble
+  for (const key of ['bubbleTitle', 'bubbleUsage', 'bubblePersist', 'topmost', 'scoot']) {
+    if (typeof raw[key] === 'boolean') out[key] = raw[key]
+  }
+  const bubbleDwell = Number(raw.bubbleDwell)
+  if (Number.isFinite(bubbleDwell)) out.bubbleDwell = Math.min(60, Math.max(0, bubbleDwell))
   const bubbleScale = Number(raw.bubbleScale)
   if (Number.isFinite(bubbleScale)) {
     out.bubbleScale = Math.min(BUBBLE_SCALE_MAX, Math.max(BUBBLE_SCALE_MIN, bubbleScale))

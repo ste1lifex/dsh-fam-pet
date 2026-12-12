@@ -1,0 +1,81 @@
+import { formatMoney } from '../shared/protocol.js'
+
+function quota(window, now) {
+  if (!Number.isFinite(window?.used_percent) || (window.resets_at && window.resets_at * 1000 <= now)) return '—'
+  return Math.round(window.used_percent * 10) / 10 + '%'
+}
+
+export function codexUsage(s, now = Date.now()) {
+  return {
+    label: 'Codex', online: !!s, title: s?.title,
+    metrics: [['5 小时已用', quota(s?.fiveHour, now)], ['每周已用', quota(s?.week, now)]],
+  }
+}
+
+export function deepseekUsage(s) {
+  const today = Number.isFinite(s?.today) ? formatMoney(s.today, 'CNY') : '—'
+  const balance = s?.signedOut ? '未登录' : s?.stale ? '离线' :
+    Number.isFinite(s?.balance) ? formatMoney(s.balance, s.currency) : '—'
+  const period = s?.period === 'peak' ? '峰时' : s?.period === 'valley' ? '谷时' : '—'
+  const tokens = Number.isFinite(s?.tokens) ? s.tokens.toLocaleString('zh-CN') + ' tokens' : ''
+  const short = tokens ? new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(s.tokens) : ''
+  return {
+    label: 'DSH', online: !!s, title: s?.title,
+    metrics: [['今日', short ? today + ' · ' + short + ' tokens' : today, tokens], ['余额', balance], ['', period]],
+  }
+}
+
+// Titles come from local chats. Never interpolate them into HTML.
+export function createUsage(parent, scope) {
+  const root = document.createElement('div')
+  root.className = 'fam-usage'
+  parent.appendChild(root)
+  let last = ''
+  function add(target, tag, text) {
+    const element = document.createElement(tag)
+    if (text) element.textContent = text
+    target.appendChild(element)
+    return element
+  }
+  return function render(rows, settings = {}) {
+    const title = scope === 'panel' || settings.bubbleTitle !== false
+    const usage = scope === 'panel' || settings.bubbleUsage !== false
+    const key = JSON.stringify([rows, title, usage])
+    if (key === last) return
+    last = key
+    root.textContent = ''
+    for (const row of rows) {
+      if (scope === 'bubble' && !row.online) continue
+      if (!title && !usage) break
+      const block = add(root, 'div')
+      block.className = 'fam-source'
+      const line = add(block, 'div')
+      line.className = 'fam-session'
+      add(line, 'b', row.label)
+      if (!row.online) add(line, 'span', '未连接')
+      else if (title) {
+        const name = row.title?.trim() || '未命名会话'
+        add(line, 'span', name).title = name
+      }
+      if (!usage || !row.online) continue
+      const metrics = title ? add(block, 'div') : line
+      metrics.className = 'fam-metrics'
+      for (const [label, value, hint] of row.metrics) {
+        const cell = add(metrics, 'span', label + ' ')
+        if (hint) cell.title = hint
+        add(cell, 'strong', value)
+      }
+    }
+  }
+}
+
+export const USAGE_CSS = (id) => `
+${id} .fam-usage {font:12px/1.55 "Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;color:#e5c6d9;font-variant-numeric:tabular-nums}
+${id} .fam-source {border-top:1px solid #70445c;padding-top:6px;margin-top:6px}
+${id} .fam-session, ${id} .fam-metrics {display:flex;align-items:center;gap:7px;min-width:0}
+${id} .fam-session b {color:#ffadcf;font-size:12px}
+${id} .fam-session>span {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff2f9}
+${id} .fam-metrics {justify-content:space-between;flex-wrap:wrap;gap:1px 6px}
+${id} .fam-metrics span {white-space:nowrap}
+${id} .fam-metrics strong {color:#ffbfda}
+`

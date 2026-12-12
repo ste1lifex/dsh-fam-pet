@@ -26,6 +26,7 @@ async function fetchJson(url, init) {
 
 export function createState(deps) {
   const onState = deps.onState || function () {}
+  const onUnavailable = deps.onUnavailable || function () {}
   const onEvent = deps.onEvent || function () {}
 
   let prev = null
@@ -37,6 +38,11 @@ export function createState(deps) {
   let failStreak = 0
 
   function diff(s) {
+    // Resume from a clean baseline. Never replay events from the desktop session.
+    if (s.desktopActive || (prev && prev.desktopActive)) {
+      prev = s
+      return
+    }
     if (!prev) {
       // 首帧只做「已知情况的播报」，不补播历史事件
       if (s.balance && s.balance.ok && s.balance.low) onEvent('lowBalance', s)
@@ -81,14 +87,21 @@ export function createState(deps) {
     if (disposed || inflight) return
     inflight = true
     try {
-      const s = await fetchJson(STATE_URL)
+      // The active-session projection lives in the web client, not in store.drunk.
+      const pct = deps.contextPercent?.()
+      const headers = Number.isFinite(pct) ? { 'X-Fam-Context': String(Math.round(pct)) } : {}
+      const title = deps.contextTitle?.()
+      if (title) headers['X-Fam-Title'] = encodeURIComponent(Array.from(title).slice(0, 120).join(''))
+      const s = await fetchJson(STATE_URL, { headers })
       if (disposed) return
       failStreak = 0
       lastState = s
       onState(s)
       diff(s)
     } catch (err) {
+      if (disposed) return
       failStreak++
+      onUnavailable()
       if (failStreak === 1) warn('拉 /state 失败（宿主未就绪？）', err && err.message)
     } finally {
       inflight = false

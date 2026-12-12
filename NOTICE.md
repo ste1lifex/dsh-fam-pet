@@ -1,21 +1,28 @@
 # NOTICE
 
-> **本插件是非官方同人作品 / This is an unofficial fan work.**
+> **本项目（DSH 插件与 Windows 桌面版）是非官方同人作品 / This is an unofficial fan work.**
 > 角色与游戏的一切权利归 **Alliance Arts Inc. / WHO YOU** 及原权利人所有。
 > 本项目与官方无任何隶属、授权或背书关系。
 > *A fan work of “Drunken Goddess Reflux” (Japanese title: PUKEY GODDESS SHOT TRICK). Not affiliated with or endorsed by Alliance Arts Inc. or WHO YOU.*
 
 **本 NOTICE 不授予你对任何第三方素材的权利。** 代码按 MIT（见 `LICENSE`），角色与素材的权利仍在原权利人手里。
 
+本项目目前有两个可运行的形态：
+
+| 形态 | 位置 | 说明 |
+|---|---|---|
+| DSH 插件 | 仓库根目录（`lib/` + `assets/`） | 在 DeepSeek Harness 的 Web 界面里显示桌宠 |
+| Windows 桌面版 | `desktop/`（Tauri 2 + WebView2） | 独立 EXE，直接读取本地 Codex 会话，可脱离 DSH 单独运行 |
+
 ---
 
 ## 1. 代码
 
-`lib/`、`assets/src/`、`tools/`、`tests/`、`cordis.patch.yml`、`locale/`、`docs/` 里本项目自己写的部分
-采用 **MIT**（见 [`LICENSE`](LICENSE)）。
+`lib/`、`assets/src/`、`desktop/`、`tools/`、`tests/`、`cordis.patch.yml`、`locale/`、`docs/`
+里本项目自己写的部分采用 **MIT**（见 [`LICENSE`](LICENSE)）。
 
-**MIT 覆盖**：`lib/`、`assets/src/`、`tools/`、`tests/`、`cordis.patch.yml`、`locale/`、
-`docs/` 的文本、`README.md`、`CHANGELOG.md`、`package.json`。
+**MIT 覆盖**：`lib/`、`assets/src/`、`desktop/` 的 Rust 与前端源码、`tools/`、`tests/`、
+`cordis.patch.yml`、`locale/`、`docs/` 的文本、`README.md`、`CHANGELOG.md`、`package.json`。
 
 **不在 MIT 范围**（权利归原权利人，见第 2、3 节）：`assets/pet/*.webm`、`assets/pet/poster.png`、
 `icon.png`、`docs/preview/*.png`，以及角色「梵·醺儿 / Femme Soule」的一切形象。
@@ -42,12 +49,15 @@
 `assets/pet/*.webm`（33 段角色动画）、`assets/pet/poster.png` 与 `icon.png` 都是官方素材的加工品：
 
 - 动画取自游戏付费 DLC「Drunken Goddess Reflux - DIGITAL ARTWORKS」（数字画册）里的角色动画帧，
-  经抠白底、统一画布、转成 VP9-alpha WebM；`icon.png` 是官方 Key Visual 的角色面部截取。
+  经抠白底、统一画布、转成 VP9-alpha WebM；`icon.png` 取自数字画册里的成就图标（`Illust/Achievement/Achievement_14.png`）。
 - 加工流程见 `tools/build-pet-assets.py`，`CLIPS` 表记录了每段动作对应的画册内素材名与用途。
-- README 里的两张截图（`docs/preview/hero.png`、`panel.png`）是插件运行画面，同样含角色形象。
+- README 里的截图（`docs/preview/pet-hero.png`、`panel-ui.png`）是插件运行画面，同样含角色形象。
+- **桌面版 EXE 内嵌同一批素材**：`desktop/build.mjs` 会把 33 段 WebM 与海报复制进 `desktop/web/pet/`，
+  再由 Tauri 打进 `FemmeSoule.exe`。因此下面这些限制同样适用于桌面版，分发 EXE 时请连同本文件与
+  `LICENSE` 一起提供。
 
-**它们不在 MIT 授权范围内。** 可以：在本机用它跑这个插件玩、改代码。不可以：把这些 WebM / 图标
-再分发到素材站、Mod 站、其它项目；用于训练生成式 AI；铸造成 NFT；用于商业用途。
+**它们不在 MIT 授权范围内。** 可以：在本机用它跑这个插件/桌面版玩、改代码。不可以：把这些 WebM / 图标
+再分发到素材站、Mod 站、其它项目；用于训练生成式 AI；铸成 NFT；用于商业用途。
 
 如权利方提出异议，会立即移除相应素材。
 
@@ -65,17 +75,20 @@
 
 也就是说：
 
-1. **必须标注这是同人作品** —— 本文件开头、[`README.md`](README.md) 与 `assets/pet/NOTICE.md` 都做了声明。
+1. **必须标注这是同人作品** —— 本文件开头、[`README.md`](README.md)、`desktop/README.md` 与
+   `assets/pet/NOTICE.md` 都做了声明。
 2. 指引允许个人/同人社团非商业地制作与分发同人作品（含付费同人志、同人店、个人网店、社交媒体），
    但**把同人作品发布到 Steam / Epic / 主机商店 / 手机应用商店**不算同人活动，需要先联系官方。
-   本插件只通过 GitHub 之类的代码托管自由分发，不属于上述商店渠道。
+   本项目只通过 GitHub 之类的代码托管与自建网盘链接自由分发，不属于上述商店渠道。
 3. 素材不得原样再分发、不得喂给生成式 AI、不得铸成 NFT。
 
 > 以上是对官方指引的理解，不构成法律意见；最终以官方日文原版为准（指引声明日文版优先）。
 
 ## 5. 数据与隐私
 
-插件运行时会写这几个本地文件，**全部只在这台机器上，不收集、不上传任何数据**：
+本项目没有内置遥测。DSH 插件通过宿主接口获取状态和余额。桌面版在本机处理会话摘要，不调用 OpenAI 或 DeepSeek 的账号接口。
+
+### 5.1 DSH 插件（Web 界面）
 
 | 位置 | 内容 | 说明 |
 |---|---|---|
@@ -84,19 +97,61 @@
 | `localStorage["dshfam-pos"]` | 桌宠位置与吸附锚点 | 同上 |
 | `localStorage["dshfam-seen"]` | 「低余额提示已播过」「开屏引导已播过」这类一次性标记 | 同上 |
 
-除上述文件外，插件只做两件事：
+与桌面联动有关的数据流如下。
 
-1. 前端每秒向 **本机回环地址** 的 `/dsh-fam/state` 取一次运行时状态（宿主的 HTTP 服务，不出机器）；
-2. 余额数字来自 DSH 自己的账号服务（宿主原本就会调用的 `getBalance`），插件只读结果，不额外发请求。
+1. 前端轮询 DSH 宿主的 `/dsh-fam/state`（前台约每秒一次、后台约每五秒一次）。可用时会在请求头里带上当前会话标题和上下文百分比，即使桌面版没有启动也会发送给宿主。
+2. 余额数字来自 DSH 账号服务的 `getBalance`。
+3. 在 Windows 上，宿主随轮询探测命名管道 `\\.\pipe\dsh-fam-pet-v1-<用户名>`。并发探测共享结果，单次超时 350 ms，最近在线时允许短暂重试。连通后只发送下列摘要，**不发送消息正文、会话 ID 或工具输出**。
+   会话标题（最多 120 字）、上下文百分比、今日花费与 token 数、余额、峰谷时段、工作状态、
+   成功/失败与报错计数、压缩次数、轮次结束计数和中断标志。
 
-没有遥测、没有第三方 SDK、不向任何外部服务器发送内容。卸载插件后，删掉 `.dshfam.json` 与上述 `dshfam-*` 键即可完全清理。
+### 5.2 Windows 桌面版（`FemmeSoule.exe`）
 
-## 6. 第三方（仅构建期，运行期零依赖）
+**只读本地文件，不写入 Codex 的任何文件。**
 
-- `esbuild`（MIT）—— 打包客户端 bundle
+| 读什么 | 说明 |
+|---|---|
+| `%USERPROFILE%\.codex\session_index.jsonl` | 会话索引，用于取会话标题 |
+| `%USERPROFILE%\.codex\sessions\**\*.jsonl` | 从会话日志提取事件类型、时间戳、token 用量、模型上下文窗口、五小时与每周额度快照 |
+| 环境变量 `CODEX_HOME` / `FAM_CODEX_THREAD` | 自定义 Codex 目录、指定追踪某个会话 ID（可选） |
+
+- 启动或切换会话时只读取文件**末尾最多 2 MiB**；之后每 5 秒按修改时间与大小挑选会话，每秒增量读取。
+- 日志行可能包含对话正文、命令或工具输出。解析时忽略这些字段，不把它们交给桌面界面或另行保存。
+- 日志连续 10 分钟无活动则显示待机；历史日志（没有写入端握着）不算在线。
+
+**写什么（都在本机）：**
+
+| 位置 | 内容 |
+|---|---|
+| `FemmeSoule.WebView2/`（WebView2 用户数据目录） | 桌宠设置（大小、透明度、气泡、吸附、镜像、音量、跟随来源）以 localStorage 形式存在这里；同目录也放 WebView2 的运行时缓存 |
+| 无其它写入 | Rust 侧不写文件、不写日志；窗口位置不做持久化（每次启动回到主屏右下角） |
+
+**与 DSH 的命名管道** `\\.\pipe\dsh-fam-pet-v1-<用户名>`：
+
+- 管道按用户名命名，拒绝远程客户端，使用 Windows 默认访问权限。桌面版接收第 5.1 节的 DSH 摘要，不向 DSH 发送 Codex 会话信息。
+- 双方没有额外校验对端进程身份。具有相应权限的本机程序可能冒充其中一端。请在可信的本机环境使用。
+
+**会话标题可能包含提问原文。** 「状态跟随」只决定动作和醉度，锁定 DeepSeek 时仍会读取并显示在线 Codex 会话的摘要。录屏时可取消勾选「气泡会话名」和「气泡用量」。右键面板仍会显示两端摘要。若希望桌面版停止读取这些数据，请从托盘选择「退出」。
+
+### 5.3 清理
+
+- 插件：删掉 `.dshfam.json` 与浏览器 localStorage 里的 `dshfam-*` 键；
+- 桌面版：退出后删除程序旁的 `FemmeSoule.WebView2/` 即可清除设置和缓存。
+- 两端都不会在系统里留下服务、开机自启项或 Codex 钩子。
+
+## 6. 第三方
+
+**构建期：**
+
+- `esbuild`（MIT）—— 打包前端 bundle
 - `ffmpeg`（LGPL/GPL，取决于你的构建）—— 编码 VP9-alpha
 - Pillow（HPND）、numpy（BSD）、scipy（BSD，可选）—— 抠图与图像处理
-- 运行期：宿主只用 Node 内置模块，客户端 bundle 自包含，不加载任何第三方包
+
+**运行期：**
+
+- DSH 插件：宿主只用 Node 内置模块，客户端 bundle 自包含，不加载任何第三方包。
+- 桌面版：内置 Tauri 2 运行时、WebView2（随 Windows 分发）及其 Rust 依赖。这些依赖各自的许可证
+  以 `desktop/Cargo.lock` 与各 crate 的 `LICENSE` 为准；若要对外分发 EXE，请按相应许可证随附声明。
 
 ## 7. 免责
 

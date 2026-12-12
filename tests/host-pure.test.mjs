@@ -185,3 +185,21 @@ test('静态资源缓存策略：动画/海报长缓存，台词库保持 no-sto
   assert.equal(cacheControlFor('pet/NOTICE.md'), LONG)
   assert.equal(cacheControlFor('lines.json'), 'no-store')
 })
+
+test('设置：穿屏彩蛋开关（scoot）默认开启，可按布尔值归一化', () => {
+  assert.equal(SETTINGS_DEFAULTS.scoot, true)
+  assert.equal(normalizeSettings({ scoot: false }).scoot, false)
+  assert.equal(normalizeSettings({ scoot: true }).scoot, true)
+  assert.equal(normalizeSettings({ scoot: 'yes' }).scoot, SETTINGS_DEFAULTS.scoot)
+})
+
+test('设置：气泡驻留时长与常驻开关归一化', () => {
+  assert.equal(SETTINGS_DEFAULTS.bubbleDwell, 0)
+  assert.equal(SETTINGS_DEFAULTS.bubblePersist, false)
+  assert.equal(normalizeSettings({ bubbleDwell: 7 }).bubbleDwell, 7)
+  assert.equal(normalizeSettings({ bubbleDwell: -3 }).bubbleDwell, 0)
+  assert.equal(normalizeSettings({ bubbleDwell: 999 }).bubbleDwell, 60)
+  assert.equal(normalizeSettings({ bubbleDwell: 'x' }).bubbleDwell, 0)
+  assert.equal(normalizeSettings({ bubblePersist: true }).bubblePersist, true)
+  assert.equal(normalizeSettings({ bubblePersist: 'yes' }).bubblePersist, false)
+})

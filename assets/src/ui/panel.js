@@ -6,16 +6,23 @@
 // 面板本身是 fixed 定位的小卡片，贴着桌宠左右两侧弹；点在面板上不算拖拽（drag.js 会问 contains）。
 
 import { clamp } from '../core/env.js'
+import { createUsage, USAGE_CSS } from './usage.js'
 
 const STYLE_ID = 'dshfam-panel-style'
 
-const CSS = `
+export const PANEL_CSS = USAGE_CSS('#dshfam-panel') + `
 #dshfam-panel{position:fixed;z-index:2147482010;width:236px;
   font:12px/1.45 ui-sans-serif,system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
   color:#ecd9e6;background:linear-gradient(180deg,#2b1d33,#1a1120);
   border:2px solid #f0a2c0;border-radius:14px;
   box-shadow:0 4px 0 rgba(0,0,0,.5),0 16px 32px rgba(0,0,0,.45);
-  padding:10px 12px 11px;overflow:auto;max-height:min(72vh,520px)}
+  padding:10px 12px 11px;overflow:auto;max-height:min(72vh,520px);
+  color-scheme:dark;scrollbar-width:thin;scrollbar-color:#7d3f5c transparent}
+#dshfam-panel::-webkit-scrollbar{width:10px}
+#dshfam-panel::-webkit-scrollbar-track{background:transparent}
+#dshfam-panel::-webkit-scrollbar-thumb{background:#6f3b55;border-radius:999px;
+  border:2px solid transparent;background-clip:content-box}
+#dshfam-panel::-webkit-scrollbar-thumb:hover{background:#a9507a;background-clip:content-box}
 #dshfam-panel h4{margin:0 0 8px;font-size:12px;font-weight:700;color:#ffd3e4;
   display:flex;align-items:center;justify-content:space-between}
 #dshfam-panel h4 em{font-style:normal;font-size:9.5px;color:#a9829a;font-weight:400}
@@ -32,8 +39,19 @@ const CSS = `
   background:#3a2438;color:#eccfe0;border:1px solid #6b3f57}
 #dshfam-panel .acts button:hover{background:#4b2c46}
 #dshfam-panel .acts button.primary{background:#8d2b52;border-color:#f0a2c0;color:#fff3f8}
-#dshfam-panel .switch{display:flex;align-items:center;gap:6px;flex:1;cursor:pointer;color:#d8b9c9}
-#dshfam-panel .switch input{accent-color:#ff6f9e;margin:0}
+#dshfam-panel .switch{position:relative;flex:0 0 auto;box-sizing:border-box;
+  width:44px;height:24px;margin-left:auto;cursor:pointer}
+#dshfam-panel .switch input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#dshfam-panel .switch .track{position:absolute;inset:0;border-radius:999px;
+  background:#3a3243;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);transition:background .18s ease}
+#dshfam-panel .switch .knob{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;
+  background:#9a91a4;box-shadow:0 1px 2px rgba(0,0,0,.45);
+  transition:left .18s ease,background .18s ease}
+#dshfam-panel .switch input:checked ~ .track{background:#ff6f9e}
+#dshfam-panel .switch input:checked ~ .knob{left:calc(100% - 21px);background:#fff}
+#dshfam-panel .switch input:focus-visible ~ .track{outline:1px solid #ff9ec0;outline-offset:2px}
+#dshfam-panel .row[data-disabled="1"]{opacity:.42}
+#dshfam-panel .row[data-disabled="1"] input[type=range]{cursor:not-allowed}
 #dshfam-panel .hint{font-size:11px;color:#b9a0ae;line-height:1.45;margin-top:8px}
 #dshfam-panel .hint b{color:#ffc4da;font-weight:700}
 #dshfam-panel button:focus-visible,#dshfam-panel input:focus-visible{
@@ -44,7 +62,7 @@ function ensureStyle() {
   if (document.getElementById(STYLE_ID)) return
   const el = document.createElement('style')
   el.id = STYLE_ID
-  el.textContent = CSS
+  el.textContent = PANEL_CSS
   document.head.appendChild(el)
 }
 
@@ -71,12 +89,16 @@ export function createPanel(opts) {
   const title = el('h4', null)
   title.textContent = '梵·醺儿'
   const titleNote = el('em', null)
-  titleNote.textContent = '万魔殿吧台'
+  titleNote.textContent = opts.titleNote || '万魔殿吧台'
   title.appendChild(titleNote)
   root.appendChild(title)
   root.setAttribute('role', 'dialog')
   root.setAttribute('aria-label', '梵·醺儿设置')
 
+  const renderUsage = opts.usage && createUsage(root, 'panel')
+  function refreshUsage() {
+    if (renderUsage) renderUsage(opts.usage())
+  }
   const controls = {}
 
   function slider(key, label, min, max, step, format) {
@@ -86,6 +108,7 @@ export function createPanel(opts) {
     lab.textContent = label
     const input = el('input')
     input.type = 'range'
+    input.setAttribute('aria-label', label)
     input.min = String(min)
     input.max = String(max)
     input.step = String(step)
@@ -99,7 +122,7 @@ export function createPanel(opts) {
     row.appendChild(input)
     row.appendChild(out)
     root.appendChild(row)
-    controls[key] = { input, out, format }
+    controls[key] = { input, out, format, row }
     return row
   }
 
@@ -112,32 +135,38 @@ export function createPanel(opts) {
     wrap.className = 'switch'
     const input = el('input')
     input.type = 'checkbox'
+    input.setAttribute('aria-label', label)
     input.addEventListener('change', function () {
       onChange({ [key]: !!input.checked })
+      sync()
     })
-    const txt = el('span', null)
-    txt.textContent = '开启'
+    const track = el('span', null)
+    track.className = 'track'
+    const knob = el('span', null)
+    knob.className = 'knob'
     wrap.appendChild(input)
-    wrap.appendChild(txt)
+    wrap.appendChild(track)
+    wrap.appendChild(knob)
     row.appendChild(lab)
     row.appendChild(wrap)
     root.appendChild(row)
-    controls[key] = { input, txt }
+    controls[key] = { input }
     return row
   }
 
-  function segmented(key, label, options) {
+  function segmented(key, label, options, names = mirrorText) {
     const row = el('div', '')
     row.className = 'row'
     const lab = el('label', null)
     lab.textContent = label
     const seg = el('div', '')
     seg.className = 'seg'
+    seg.dataset.key = key
     const buttons = {}
     for (const value of options) {
       const b = el('button')
       b.type = 'button'
-      b.textContent = mirrorText[value] || value
+      b.textContent = names[value] || value
       b.dataset.value = value
       b.addEventListener('click', function () { onChange({ [key]: value }); sync() })
       seg.appendChild(b)
@@ -150,21 +179,48 @@ export function createPanel(opts) {
     return row
   }
 
+  if (opts.sourceLabels) segmented('source', '状态跟随', Object.keys(opts.sourceLabels), opts.sourceLabels)
   slider('size', '大小', 0.5, 2.2, 0.05, function (v) { return Math.round(v * 100) + '%' })
   slider('opacity', '透明度', 0.25, 1, 0.05, function (v) { return Math.round(v * 100) + '%' })
   slider('bubbleScale', '气泡大小', 50, 200, 5, function (v) { return v + '%' })
+  slider('bubbleDwell', '气泡驻留', 0, 20, 1, function (v) { return v === 0 ? '自动' : v + 's' })
   slider('snapStrength', '吸附强度', 0, 200, 10, function (v) { return v === 0 ? '关' : v + '%' })
   slider('volume', '音量', 0, 1, 0.05, function (v) { return Math.round(v * 100) + '%' })
   toggle('bubble', '显示气泡')
+  if (opts.usage) {
+    toggle('bubbleTitle', '气泡会话名')
+    toggle('bubbleUsage', '气泡用量')
+  }
+  toggle('bubblePersist', '常驻气泡')
   toggle('sound', '音效')
+  toggle('scoot', '移动彩蛋')
+  if (opts.desktop) toggle('topmost', '始终置顶')
+  // 「常驻气泡」与「气泡驻留时长」互斥：常驻开着时滑杆禁用，关掉恢复
+  function syncDwellLock() {
+    const dwell = controls.bubbleDwell
+    const persist = controls.bubblePersist
+    if (!dwell || !persist) return
+    const locked = !!persist.input.checked
+    dwell.input.disabled = locked
+    dwell.row.dataset.disabled = locked ? '1' : '0'
+    dwell.out.value = locked ? '常驻' : dwell.format(Number(dwell.input.value))
+  }
+  if (controls.bubblePersist && controls.bubbleDwell) {
+    controls.bubblePersist.input.addEventListener('change', syncDwellLock)
+    syncDwellLock()
+  }
+
   segmented('mirror', '镜像', ['auto', 'always', 'never'])
 
   const acts = el('div', '')
   acts.className = 'acts'
-  const bBill = el('button')
-  bBill.type = 'button'
-  bBill.textContent = '报账'
-  bBill.addEventListener('click', function () { onAction('bill') })
+  if (!opts.desktop) {
+    const bBill = el('button')
+    bBill.type = 'button'
+    bBill.textContent = '报账'
+    bBill.addEventListener('click', function () { onAction('bill') })
+    acts.appendChild(bBill)
+  }
   const bResetPos = el('button')
   bResetPos.type = 'button'
   bResetPos.textContent = '归位'
@@ -174,34 +230,44 @@ export function createPanel(opts) {
   bDone.className = 'primary'
   bDone.textContent = '完成'
   bDone.addEventListener('click', function () { close() })
-  acts.appendChild(bBill)
   acts.appendChild(bResetPos)
+  if (opts.onExit) {
+    const exit = el('button')
+    exit.type = 'button'
+    exit.textContent = '退出'
+    exit.addEventListener('click', opts.onExit)
+    acts.appendChild(exit)
+  }
   acts.appendChild(bDone)
   root.appendChild(acts)
 
   const hint = el('div', '')
   hint.className = 'hint'
-  hint.innerHTML = '余额阈值、闲时搭话和台词库在 <b>DSH 设置 → 梵·醺儿</b> 里调哦，亲爱的。'
+  if (opts.hint) hint.textContent = opts.hint
+  else hint.innerHTML = '余额阈值、闲时搭话和台词库在 <b>DSH 设置 → 梵·醺儿</b> 里调哦，亲爱的。'
   root.appendChild(hint)
 
   function sync() {
+    refreshUsage()
     const s = getSettings()
-    for (const key of ['size', 'opacity', 'bubbleScale', 'snapStrength', 'volume']) {
+    for (const key of ['size', 'opacity', 'bubbleScale', 'bubbleDwell', 'snapStrength', 'volume']) {
       const c = controls[key]
       if (!c) continue
       c.input.value = String(s[key])
       c.out.value = c.format ? c.format(Number(s[key])) : String(s[key])
     }
-    for (const key of ['bubble', 'sound']) {
+    for (const key of ['bubble', 'bubbleTitle', 'bubbleUsage', 'bubblePersist', 'sound', 'scoot', 'topmost']) {
       const c = controls[key]
       if (!c) continue
       c.input.checked = !!s[key]
-      c.txt.textContent = s[key] ? '开启' : '关闭'
     }
-    const seg = controls.mirror
-    if (seg) {
+    syncDwellLock()
+    for (const key of ['mirror', 'source']) {
+      const seg = controls[key]
+      if (!seg) continue
       for (const value of Object.keys(seg.buttons)) {
-        seg.buttons[value].dataset.on = s.mirror === value ? '1' : '0'
+        seg.buttons[value].dataset.on = s[key] === value ? '1' : '0'
+        seg.buttons[value].setAttribute('aria-pressed', String(s[key] === value))
       }
     }
   }
@@ -231,8 +297,10 @@ export function createPanel(opts) {
   }
 
   function close() {
+    const wasOpen = open
     open = false
     root.style.display = 'none'
+    if (wasOpen && opts.onClose) opts.onClose()
   }
 
   function togglePanel() {
@@ -254,8 +322,11 @@ export function createPanel(opts) {
     toggle: togglePanel,
     contains,
     sync,
+    refreshUsage,
     place,
     dispose,
+    setTitleNote(text) { titleNote.textContent = text },
+    get element() { return root },
     get isOpen() { return open },
   }
 }

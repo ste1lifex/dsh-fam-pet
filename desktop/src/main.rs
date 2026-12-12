@@ -1,0 +1,347 @@
+#![windows_subsystem = "windows"]
+
+mod codex;
+mod fullscreen;
+mod presence;
+mod tray;
+use std::{sync::Mutex, thread, time::Duration};
+use tauri::{Manager, WebviewWindow};
+
+fn verifying() -> bool {
+    std::env::args().any(|s| s == "--verify")
+}
+
+#[tauri::command]
+async fn sample(
+    monitor: tauri::State<'_, Mutex<codex::Monitor>>,
+    feed: tauri::State<'_, presence::Feed>,
+) -> Result<(Option<codex::Snapshot>, Option<presence::Snapshot>), ()> {
+    // Both summaries stay visible. The frontend selects only one action stream.
+    let codex = monitor.lock().map_err(|_| ())?.poll();
+    Ok((codex, feed.latest()))
+}
+
+#[tauri::command]
+fn topmost(window: WebviewWindow, enabled: bool) -> tauri::Result<bool> {
+    window.set_always_on_top(enabled)?;
+    window.is_always_on_top()
+}
+
+#[tauri::command]
+fn verify_sleep(window: WebviewWindow) {
+    if verifying() {
+        thread::spawn(move || {
+            if !tray::test_toggle(&window) {
+                return;
+            }
+            thread::sleep(Duration::from_millis(500));
+            let hidden = !window.is_visible().unwrap_or(true) && tray::registered(&window);
+            if !tray::test_toggle(&window) {
+                return;
+            }
+            for _ in 0..50 {
+                if window.is_visible().unwrap_or(false) {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+            if hidden && window.is_visible().unwrap_or(false) {
+                let _ = window.eval("window.dispatchEvent(new Event('fam-verified-visible'))");
+            }
+        });
+    }
+}
+
+#[tauri::command]
+fn drag(window: WebviewWindow) -> tauri::Result<()> {
+    window.start_dragging()
+}
+
+// Pin the route to the work area of the monitor where the click occurred.
+// The window and its asymmetric menu reserve both slide, without a resize.
+#[tauri::command]
+fn scoot_path(
+    window: WebviewWindow,
+    offset: f64,
+) -> tauri::Result<Option<(i32, i32, i32, f64, bool)>> {
+    let Some(monitor) = window.current_monitor()? else {
+        return Ok(None);
+    };
+    let area = monitor.work_area();
+    let origin = window.outer_position()?;
+    let size = window.outer_size()?;
+    let scale = window.scale_factor()?;
+    let left = area.position.x;
+    let span = area.size.width.saturating_sub(size.width) as i32;
+    let margin = 10.min(span / 2);
+    let to_right = origin.x + ((offset * scale).round() as i32) < left + span / 2;
+    let target = left + if to_right { span - margin } else { margin };
+    Ok(Some((origin.x, origin.y, target, scale, to_right)))
+}
+
+#[tauri::command]
+fn scoot_frame(
+    window: WebviewWindow,
+    state: tauri::State<'_, Mutex<Vec<Region>>>,
+    x: i32,
+    y: i32,
+    bounds: [f64; 4],
+) -> tauri::Result<()> {
+    window.set_position(tauri::PhysicalPosition::new(x, y))?;
+    // Keep the existing hit mask instead of resending thousands of pixels per frame.
+    if let Some(pet) = state.lock().unwrap().first_mut() {
+        [pet.x, pet.y, pet.width, pet.height] = bounds;
+    }
+    Ok(())
+}
+
+// Reserve a transparent strip on the side facing the screen interior. Opening
+// the editor never touches native bounds or moves the pet.
+#[tauri::command]
+fn arrange(
+    window: WebviewWindow,
+    width: u32,
+    height: u32,
+    offset: f64,
+    reset: bool,
+    snap: f64,
+) -> tauri::Result<(f64, bool)> {
+    let Some(monitor) = window.current_monitor()? else {
+        return Ok((0., false));
+    };
+    let area = monitor.work_area();
+    let scale = window.scale_factor()?;
+    let origin = window.outer_position()?;
+    let old = window.outer_size()?;
+    let left = area.position.x;
+    let top = area.position.y;
+    let right = left + area.size.width as i32;
+    let bottom = top + area.size.height as i32;
+    let cx = origin.x + old.width as i32 / 2 + (offset * scale).round() as i32;
+    let foot = origin.y + old.height as i32;
+    let on_right = reset || cx >= (left + right) / 2;
+    let w = ((width.clamp(360, 960) as f64 * scale).round() as u32).min(area.size.width);
+    let inset = ((w as f64 / scale - (width as f64 - 330.)) / 2.).clamp(0., 165.);
+    let shift = if on_right { inset } else { -inset };
+    let h = ((height.clamp(430, 900) as f64 * scale).round() as u32).min(area.size.height);
+    let xmax = right - w as i32;
+    let ymax = bottom - h as i32;
+    let gap = (snap.clamp(0., 200.) * 0.18 * scale).round() as i32;
+    let place = |value: i32, min: i32, max: i32| {
+        if reset {
+            (max - 10).max(min)
+        } else if value - min < gap {
+            min
+        } else if max - value < gap {
+            max
+        } else {
+            value.clamp(min, max)
+        }
+    };
+    let x = place(
+        cx - w as i32 / 2 - (shift * scale).round() as i32,
+        left,
+        xmax,
+    );
+    let y = place(foot - h as i32, top, ymax);
+    if old.width != w || old.height != h {
+        window.set_size(tauri::PhysicalSize::new(w, h))?;
+    }
+    window.set_position(tauri::PhysicalPosition::new(x, y))?;
+    Ok((shift, on_right))
+}
+
+#[tauri::command]
+fn quit(window: WebviewWindow) -> tauri::Result<()> {
+    window.close()
+}
+
+#[tauri::command]
+fn report(window: WebviewWindow, mut result: serde_json::Value) {
+    if !verifying() {
+        return;
+    }
+    result["tray"] = tray::registered(&window).into();
+    if result["tray"] != true {
+        result["ok"] = false.into();
+    }
+    println!("WEBVIEW_TEST {result}");
+    if result["ok"] == true {
+        let _ = window.close();
+    } else {
+        window.app_handle().exit(1);
+    }
+}
+
+#[derive(serde::Deserialize, Default)]
+struct Region {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    mask: Vec<u8>,
+}
+impl Region {
+    fn hit(&self, x: f64, y: f64) -> bool {
+        let col = ((x - self.x) / self.width * 64.).floor();
+        let row = ((y - self.y) / self.height * 52.).floor();
+        if !(0.0..64.).contains(&col) || !(0.0..52.).contains(&row) {
+            return false;
+        }
+        self.mask.is_empty() || self.mask.get(row as usize * 64 + col as usize) == Some(&1)
+    }
+}
+
+#[tauri::command]
+fn regions(state: tauri::State<'_, Mutex<Vec<Region>>>, areas: Vec<Region>) {
+    *state.lock().unwrap() = areas;
+}
+
+// An ignored WebView receives no mousemove. Poll outside it to restore hit testing.
+fn follow_cursor(window: WebviewWindow, controls: tray::Controls) {
+    let mut ignored = true;
+    let test = verifying();
+    let start = std::time::Instant::now();
+    let mut suspended = false;
+    let mut hidden = false;
+    let mut fullscreen = false;
+    let mut pending = None;
+    let mut checked = None;
+    loop {
+        let delay = Duration::from_millis(if suspended { 400 } else { 33 });
+        match controls.actions.recv_timeout(delay) {
+            Ok(action) => {
+                hidden = action == tray::Action::Toggle && !hidden;
+                pending = (!hidden).then_some(action);
+                let _ = controls.toggle.set_text(if hidden {
+                    "显示醺儿"
+                } else {
+                    "隐藏醺儿"
+                });
+                checked = None;
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+        }
+        if !test
+            && !hidden
+            && checked.is_none_or(|t: std::time::Instant| t.elapsed() >= Duration::from_millis(350))
+        {
+            checked = Some(std::time::Instant::now());
+            let Ok(covered) = fullscreen::covered(&window) else {
+                break;
+            };
+            fullscreen = covered;
+        }
+        // Leaving fullscreen must not undo an explicit hide from the tray.
+        let pause = hidden || fullscreen;
+        if pause != suspended && fullscreen::suspend(&window, pause).is_ok() {
+            suspended = pause;
+        }
+        if suspended {
+            continue;
+        }
+        if let Some(action) = pending.take() {
+            if !test {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+            match action {
+                tray::Action::Settings => {
+                    let _ = window.eval("window.dispatchEvent(new Event('fam-settings'))");
+                }
+                tray::Action::Home => {
+                    let _ = window.eval("window.dispatchEvent(new Event('fam-home'))");
+                }
+                tray::Action::Toggle => {}
+            }
+        }
+        let (Ok(cursor), Ok(origin), Ok(scale)) = (
+            window.cursor_position(),
+            window.inner_position(),
+            window.scale_factor(),
+        ) else {
+            break;
+        };
+        // Exercise the native hit switch without moving the user's mouse.
+        let (x, y) = if test {
+            if (1..3).contains(&start.elapsed().as_secs()) {
+                (510., 552.)
+            } else {
+                (5., 5.)
+            }
+        } else {
+            (
+                (cursor.x - origin.x as f64) / scale,
+                (cursor.y - origin.y as f64) / scale,
+            )
+        };
+        let areas = window.state::<Mutex<Vec<Region>>>();
+        let next = !areas.lock().unwrap().iter().any(|area| area.hit(x, y));
+        if next != ignored && window.set_ignore_cursor_events(next).is_ok() {
+            ignored = next;
+        }
+    }
+}
+
+#[tauri::command]
+fn ready(window: WebviewWindow) -> tauri::Result<bool> {
+    let controls = tray::install(&window)?;
+    window.set_ignore_cursor_events(true)?;
+    window.show()?;
+    if !verifying() {
+        if !tray::registered(&window) {
+            let _ = window.eval("window.dispatchEvent(new Event('fam-tray-unavailable'))");
+        }
+        let feed = window.state::<presence::Feed>().inner().clone();
+        thread::spawn(move || presence::serve(feed));
+    }
+    thread::spawn(move || follow_cursor(window, controls));
+    Ok(verifying())
+}
+
+fn main() {
+    tauri::Builder::default()
+        .manage(Mutex::new(codex::Monitor::new()))
+        .manage(Mutex::new(Vec::<Region>::new()))
+        .manage(presence::Feed::default())
+        .setup(|app| {
+            let data = std::env::current_exe()?.with_file_name("FemmeSoule.WebView2");
+            let win = tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+                .data_directory(data)
+                .build()?;
+            tray::prepare(&win)?;
+            if let Some(monitor) = win.primary_monitor()? {
+                let area = monitor.work_area();
+                let size = win.outer_size()?;
+                win.set_position(tauri::PhysicalPosition::new(
+                    area.position.x + (area.size.width.saturating_sub(size.width + 10)) as i32,
+                    area.position.y + (area.size.height.saturating_sub(size.height + 10)) as i32,
+                ))?;
+            }
+            if verifying() {
+                let handle = app.handle().clone();
+                thread::spawn(move || {
+                    thread::sleep(Duration::from_secs(50));
+                    eprintln!("WebView2 verification timed out");
+                    handle.exit(2);
+                });
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            sample,
+            ready,
+            regions,
+            drag,
+            arrange,
+            scoot_path,
+            scoot_frame,
+            quit,
+            report,
+            topmost,
+            verify_sleep
+        ])
+        .run(tauri::generate_context!())
+        .expect("Cannot start WebView2");
+}

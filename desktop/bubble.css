@@ -1,0 +1,24 @@
+/* Desktop speech needs its own opaque backing, even against a busy wallpaper. */
+#dshfam-bubble {
+  width: min(322px, calc(100vw - 32px));
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+}
+#dshfam-bubble .panel {
+  box-sizing: border-box;
+  padding: 12px 15px 14px;
+  background: linear-gradient(145deg, #382036, #201527 80%);
+  border-color: #f4a7ca;
+  box-shadow: 0 3px 0 #160c1c, 0 7px 14px #10061666;
+}
+#dshfam-bubble .head { justify-content: space-between; margin-bottom: 7px }
+#dshfam-bubble .name { color: #ffd4e8; font-weight: 700; font-size: 15px }
+#dshfam-bubble .tag {
+  background: #50283f; color: #ffd9e9; border-color: #a8537a;
+  padding: 4px 8px; font-size: 13px; font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#dshfam-bubble .text { color: #fff8fb; font-weight: 500; line-height: 1.6; overflow-wrap: anywhere }
+#dshfam-bubble .meter { margin-top: 10px; height: 5px; background: #523047; border: none }
+#dshfam-bubble .meter i { border-radius: inherit }
+#dshfam-bubble .fam-session { font-size: 13px }
+#dshfam-bubble .fam-metrics strong { color: #ffd0e3 }

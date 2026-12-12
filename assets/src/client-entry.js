@@ -33,6 +33,7 @@ function createContextSource() {
   function emit(next) {
     if (
       next.sessionId === state.sessionId &&
+      next.title === state.title &&
       next.percent === state.percent &&
       next.usedTokens === state.usedTokens &&
       next.contextWindow === state.contextWindow
@@ -98,6 +99,7 @@ export function makeFactory() {
       var sessions = scope && scope.sessions
       if (!sessions || !sessions.list || typeof sessions.list.getSnapshot !== 'function') return
       var activeId = null
+      var activeTitle = ''
       var unsubFace = null
 
       function clearFace() {
@@ -113,6 +115,7 @@ export function makeFactory() {
         var occ = calcContextOccupancy(pressure)
         contextSource.emit({
           sessionId: sid,
+          title: activeTitle,
           percent: occ ? occ.percent : null,
           usedTokens: occ ? occ.usedTokens : null,
           contextWindow: occ ? occ.contextWindow : null,
@@ -124,9 +127,12 @@ export function makeFactory() {
         try { snap = sessions.list.getSnapshot() } catch (err) { snap = null }
         // 快照里没有 current：正在跑的优先，否则取 updatedAt 最新的会话
         var sid = pickActiveSessionId(snap)
-        if (sid === activeId && (sid === null || unsubFace !== null)) return
+        var row = sid && snap && snap.byId ? snap.byId[sid] : null
+        var title = row && typeof row.title === 'string' ? row.title.trim() : ''
+        if (sid === activeId && title === activeTitle && (sid === null || unsubFace !== null)) return
         clearFace()
         activeId = sid
+        activeTitle = title
         if (!sid) {
           contextSource.emit({ sessionId: null, percent: null, usedTokens: null, contextWindow: null })
           return
@@ -140,11 +146,11 @@ export function makeFactory() {
         var face = projections && typeof projections.faceOf === 'function' ? projections.faceOf('contextPressure') : null
         if (!face || typeof face.getSnapshot !== 'function') {
           // 退路：列表行里已经带了这层投影的最新值
-          var row = snap && snap.byId ? snap.byId[sid] : null
           var pv = row && row.projectionValues
           var occ = calcContextOccupancy(pv && pv.contextPressure)
           contextSource.emit({
             sessionId: sid,
+            title: activeTitle,
             percent: occ ? occ.percent : null,
             usedTokens: occ ? occ.usedTokens : null,
             contextWindow: occ ? occ.contextWindow : null,

@@ -7,10 +7,11 @@
 // 因为桌宠本体是 fixed 的，气泡跟着它走，不参与页面布局。
 
 import { clamp } from '../core/env.js'
+import { createUsage, USAGE_CSS } from './usage.js'
 
 const STYLE_ID = 'dshfam-bubble-style'
 
-const CSS = `
+export const BUBBLE_CSS = USAGE_CSS('#dshfam-bubble') + `
 #dshfam-bubble{position:fixed;z-index:2147481990;pointer-events:none;
   font:1em/1.5 ui-sans-serif,system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
   color:#f7e9f0;transform-origin:50% 100%;will-change:transform,opacity}
@@ -49,7 +50,7 @@ function ensureStyle() {
   if (document.getElementById(STYLE_ID)) return
   const el = document.createElement('style')
   el.id = STYLE_ID
-  el.textContent = CSS
+  el.textContent = BUBBLE_CSS
   document.head.appendChild(el)
 }
 
@@ -104,6 +105,7 @@ export function createBubble(opts) {
   footEl.className = 'foot'
   footEl.style.display = 'none'
   panel.appendChild(footEl)
+  const renderUsage = opts.usage && createUsage(panel, 'bubble')
 
   let hideTimer = 0
   let visible = false
@@ -117,6 +119,7 @@ export function createBubble(opts) {
   function position() {
     const rect = anchorRect()
     if (!rect) return
+    if (renderUsage) renderUsage(opts.usage(), settings)
     const scale = clamp(Number(settings.bubbleScale) / 100, 0.5, 2)
     // 字号改成 em：子元素都跟着这一处缩放，200% 时字才会真的变大
     root.style.fontSize = (12 * scale) + 'px'
@@ -157,13 +160,8 @@ export function createBubble(opts) {
     } else {
       tagEl.style.display = 'none'
     }
-    if (payload.meter !== undefined && payload.meter !== null) {
-      meterEl.style.display = ''
-      meterFill.style.width = clamp(Number(payload.meter) || 0, 0, 100) + '%'
-    } else {
-      meterEl.style.display = 'none'
-    }
-    if (payload.foot) {
+    setMeter(payload.meter)
+    if (payload.foot && !renderUsage) {
       footEl.style.display = ''
       footEl.innerHTML = payload.foot
     } else {
@@ -186,14 +184,32 @@ export function createBubble(opts) {
     root.dataset.state = 'in'
     root.style.opacity = '1'
     visible = true
-    if (hideTimer) clearTimeout(hideTimer)
-    const ms = Number(payload.duration) > 0 ? Number(payload.duration) : durationFor(payload.text)
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = 0 }
+    // 常驻：不设隐藏定时器，直到下一次 show/hide 覆盖
+    if (settings.bubblePersist) return 0
+    const dwell = Number(settings.bubbleDwell)
+    const ms = Number(payload.duration) > 0
+      ? Number(payload.duration)
+      : (Number.isFinite(dwell) && dwell > 0 ? Math.round(dwell * 1000) : durationFor(payload.text))
     hideTimer = setTimeout(hide, ms)
     return ms
   }
 
+  // 设置变了（驻留时长/常驻）时按新规则重排隐藏定时器
+  function retime() {
+    if (!visible) return 0
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = 0 }
+    if (settings.bubblePersist) return 0
+    const dwell = Number(settings.bubbleDwell)
+    const ms = Number.isFinite(dwell) && dwell > 0
+      ? Math.round(dwell * 1000)
+      : durationFor(current && current.text)
+    hideTimer = setTimeout(hide, Math.max(600, ms))
+    return ms
+  }
+
   function extend(ms) {
-    if (!visible) return
+    if (!visible || settings.bubblePersist) return
     if (hideTimer) clearTimeout(hideTimer)
     hideTimer = setTimeout(hide, Math.max(600, Number(ms) || 1200))
   }
@@ -203,7 +219,13 @@ export function createBubble(opts) {
     position()
   }
 
-  function setTag(text) {
+  function setMeter(value) {
+    meterEl.style.display = value == null ? 'none' : ''
+    meterFill.style.width = clamp(Number(value) || 0, 0, 100) + '%'
+  }
+
+  function setTag(text, meter) {
+    if (meter !== undefined) setMeter(meter)
     if (!text) return
     tagEl.textContent = text
     tagEl.style.display = ''
@@ -218,6 +240,7 @@ export function createBubble(opts) {
     show,
     hide,
     follow,
+    retime,
     extend,
     setTag,
     dispose,

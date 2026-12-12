@@ -8,8 +8,10 @@
   dist/dsh-fam-pet-<ver>.zip         给人传网盘的那个
   dist/dsh-fam-pet-<ver>.sha256.txt  校验值
 
-只打包 git 跟踪的文件（不带 node_modules / .git），并额外塞一份中文安装说明。
-不带 .gitignore / .gitattributes 这类仓库专用文件。
+打包内容 = 当前提交里 git 跟踪的**全部**文件 + 一份中文安装说明。
+不做任何源码排除：代码是 MIT 的，发行包应当与 tag 内容一致，用户能拿去和 GitHub 对哈希。
+构建产物（node_modules、dist/、desktop/target、desktop/web 等）本来就被 .gitignore 挡住，
+不会出现在 git ls-files 里，因此无需额外过滤。
 """
 import hashlib
 import json
@@ -19,7 +21,6 @@ import subprocess
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SKIP = {".gitignore", ".gitattributes", ""}
 
 INSTALL = """dsh-fam-pet {ver}（DeepSeek Harness 桌宠插件·梵·醺儿）安装说明
 =========================================================
@@ -75,7 +76,7 @@ def main() -> int:
                              text=True, encoding="utf-8").stdout.split("\n")
     copied = 0
     for rel in tracked:
-        if rel in SKIP:
+        if not rel:
             continue
         src = os.path.join(ROOT, rel)
         if not os.path.isfile(src):

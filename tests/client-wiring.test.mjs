@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 
 import { createBubble } from '../assets/src/ui/bubble.js'
 import { createPanel } from '../assets/src/ui/panel.js'
+import { startPet } from '../assets/src/main.js'
 import { snapPosition, resolveAnchoredPos, defaultAnchoredPos } from '../assets/src/core/position.js'
 
 // ————————————————————— 极简 DOM —————————————————————
@@ -141,6 +142,72 @@ function withDom(fn) {
 
 const SETTINGS = { bubbleScale: 100, bubble: true }
 
+test('桌面版接管时不闪现，交还时恢复原播放器，不补播历史事件', async (t) => {
+  const dom = makeDom()
+  const globals = ['window', 'document', 'fetch', 'Image', 'requestAnimationFrame', 'cancelAnimationFrame', 'setInterval']
+  const saved = new Map(globals.map(k => [k, globalThis[k]]))
+  let poll, active = true, seq = 0
+  const create = dom.document.createElement
+  dom.document.createElement = (tag) => {
+    const node = create(tag)
+    if (tag === 'video') {
+      node.play = () => { node.paused = false }
+      node.pause = () => { node.paused = true }
+      node.load = () => {}
+    }
+    return node
+  }
+  dom.window.localStorage = { getItem() { return null }, setItem() {} }
+  Object.assign(globalThis, {
+    window: dom.window, document: dom.document, Image: class {},
+    requestAnimationFrame: dom.window.requestAnimationFrame,
+    cancelAnimationFrame: dom.window.cancelAnimationFrame,
+    setInterval(fn, ms) { if (ms === 1000) poll = fn },
+    async fetch() {
+      return { ok: true, json: async () => ({
+        desktopActive: active, work: { mode: 'idle' }, spend: { tokensToday: seq },
+        tools: { ok: seq, fail: 0 }, compaction: { seq },
+      }) }
+    },
+  })
+  t.after(() => {
+    dom.window.__dshFamPet?.dispose()
+    for (const [k, value] of saved) globalThis[k] = value
+  })
+  startPet(dom.body)
+  const api = dom.window.__dshFamPet
+  const host = dom.document.getElementById('dsh-fam-pet')
+  assert.equal(host.style.display, 'none')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(api.phase, 'desktop')
+  active = false
+  await poll()
+  assert.equal(api.phase, 'running')
+  api.openPanel()
+  api.play('drink')
+  api.play('bow')
+  active = true
+  await poll()
+  assert.equal(api.phase, 'desktop')
+  assert.equal(host.style.display, 'none')
+  assert.equal(dom.document.getElementById('dshfam-panel').style.display, 'none')
+  const videos = dom.all.filter(el => el.tagName === 'VIDEO')
+  assert.equal(videos.length, 2)
+  assert.ok(videos.every(video => video.paused))
+  seq++
+  await poll()
+  active = false
+  seq++
+  await poll()
+  assert.equal(host.style.display, '')
+  assert.equal(api.machine.overlay, null)
+  assert.deepEqual(api.machine.queued, [])
+  assert.ok(videos.some(video => !video.paused))
+  seq++
+  await poll()
+  assert.equal(api.machine.overlay, 'compaction')
+})
+
 // ————————————————————— 气泡 —————————————————————
 test('气泡：show 之后挂到 body、显示文字与脚注', () => {
   withDom((dom) => {
@@ -177,6 +244,25 @@ test('气泡：始终相对桌宠水平居中，且不超出视口', () => {
   })
 })
 
+test('气泡：驻留时长与常驻开关决定自动隐藏的时长', () => {
+  withDom((dom) => {
+    const base = { mirror: 'auto', size: 1, bubble: true }
+    const auto = createBubble({ settings: Object.assign({}, base), anchorRect: () => ({ left: 100, top: 400, width: 200, height: 200, right: 300, bottom: 600 }) })
+    const autoMs = auto.show({ text: '亲爱的，干杯。' })
+    assert.ok(autoMs > 1000, '默认按台词长度决定：' + autoMs)
+
+    const fixed = createBubble({ settings: Object.assign({ bubbleDwell: 7 }, base), anchorRect: () => ({ left: 100, top: 400, width: 200, height: 200, right: 300, bottom: 600 }) })
+    assert.equal(fixed.show({ text: '亲爱的，干杯。' }), 7000, '设置 7 秒后固定 7000ms')
+
+    const stick = createBubble({ settings: Object.assign({ bubbleDwell: 7, bubblePersist: true }, base), anchorRect: () => ({ left: 100, top: 400, width: 200, height: 200, right: 300, bottom: 600 }) })
+    assert.equal(stick.show({ text: '亲爱的，干杯。' }), 0, '常驻时不设定时器')
+    assert.ok(stick.visible)
+    stick.extend(10)
+    assert.ok(stick.visible, '常驻时 extend 也不应启动隐藏')
+    auto.dispose(); fixed.dispose(); stick.dispose()
+  })
+})
+
 test('气泡：hide 之后停止显示，dispose 把节点摘掉', async () => {
   withDom((dom) => {
     const bubble = createBubble({ settings: SETTINGS, anchorRect: () => ({ left: 100, top: 400, width: 200, height: 200, right: 300, bottom: 600 }) })
@@ -207,7 +293,7 @@ test('气泡：不再带齿轮（设置面板只剩右键入口）', () => {
 
 // ————————————————————— 右键面板 —————————————————————
 function makePanel(dom, overrides) {
-  const settings = Object.assign({ size: 1, opacity: 1, bubbleScale: 100, snapStrength: 200, volume: 0.6, bubble: true, sound: true, mirror: 'auto' }, overrides || {})
+  const settings = Object.assign({ size: 1, opacity: 1, bubbleScale: 100, bubbleDwell: 0, bubblePersist: false, snapStrength: 200, volume: 0.6, bubble: true, sound: true, mirror: 'auto' }, overrides || {})
   const changes = []
   const actions = []
   const panel = createPanel({
@@ -374,4 +460,85 @@ test('位置：未吸附在中间时按相对比例跟随窗口缩放，且兼�
   // 无存档默认右下角
   const def = defaultAnchoredPos(vp, b, 14)
   assert.deepEqual(def.anchor, { h: 'right', v: 'bottom' })
+})
+
+
+test('面板：开关是 iOS 风格（轨道 + 圆钮），并且有「移动彩蛋」', () => {
+  withDom((dom) => {
+    const { panel } = makePanel(dom)
+    panel.show()
+    const root = dom.document.getElementById('dshfam-panel')
+    const rows = []
+    const walk = (n) => { if (n.className === 'row') rows.push(n); n.children.forEach(walk) }
+    walk(root)
+    const switchRows = rows.filter((row) => row.children.some((c) => c.className === 'switch'))
+    assert.ok(switchRows.length >= 3, '至少包含显示气泡/音效/移动彩蛋，实际 ' + switchRows.length)
+
+    const scooter = switchRows.find((row) => {
+      const lab = row.children.find((c) => c.tagName === 'LABEL')
+      return lab && lab.textContent === '移动彩蛋'
+    })
+    assert.ok(scooter, '应有「移动彩蛋」这一行')
+
+    const sw = scooter.children.find((c) => c.className === 'switch')
+    const parts = sw.children.map((c) => c.className || c.tagName)
+    assert.ok(parts.includes('track') && parts.includes('knob'), '开关应由 track + knob 组成：' + parts.join('|'))
+    const texts = []
+    const walkTxt = (n) => { if (n.textContent) texts.push(n.textContent); n.children.forEach(walkTxt) }
+    walkTxt(sw)
+    assert.ok(!texts.includes('开启') && !texts.includes('关闭'), '不应再有「开启/关闭」文字')
+    panel.dispose()
+  })
+})
+
+test('面板：气泡驻留滑杆与常驻开关互斥（常驻开时滑杆禁用）', () => {
+  withDom((dom) => {
+    const { panel, settings } = makePanel(dom)
+    panel.show()
+    const root = dom.document.getElementById('dshfam-panel')
+    const rows = []
+    const walk = (n) => { if (n.className === 'row') rows.push(n); n.children.forEach(walk) }
+    walk(root)
+    const rowOf = (label) => rows.find((row) => {
+      const lab = row.children.find((c) => c.tagName === 'LABEL')
+      return lab && lab.textContent === label
+    })
+    const dwellRow = rowOf('气泡驻留')
+    const persistRow = rowOf('常驻气泡')
+    assert.ok(dwellRow, '应有「气泡驻留」滑杆行')
+    assert.ok(persistRow, '应有「常驻气泡」开关行')
+
+    const dwell = dwellRow.children.find((c) => c.tagName === 'INPUT')
+    const persist = persistRow.children.find((c) => c.className === 'switch')
+      .children.find((c) => c.tagName === 'INPUT')
+    assert.equal(dwell.disabled, false, '默认不锁定')
+
+    persist.checked = true
+    persist.dispatch('change')
+    assert.equal(dwell.disabled, true, '常驻开启后滑杆应禁用')
+    assert.equal(dwellRow.dataset.disabled, '1')
+    assert.equal(settings.bubblePersist, true)
+
+    persist.checked = false
+    persist.dispatch('change')
+    assert.equal(dwell.disabled, false, '关掉常驻后滑杆恢复')
+    panel.dispose()
+  })
+})
+
+test('气泡：改了驻留/常驻后 retime 立即按新规则重排', () => {
+  withDom((dom) => {
+    const settings = { mirror: 'auto', size: 1, bubble: true, bubbleDwell: 7, bubblePersist: false }
+    const bubble = createBubble({ settings, anchorRect: () => ({ left: 100, top: 400, width: 200, height: 200, right: 300, bottom: 600 }) })
+    bubble.show({ text: '亲爱的，干杯。' })
+
+    settings.bubblePersist = true
+    assert.equal(bubble.retime(), 0, '常驻后不再估算隐藏时间')
+    assert.ok(bubble.visible)
+
+    settings.bubblePersist = false
+    settings.bubbleDwell = 3
+    assert.equal(bubble.retime(), 3000, '关掉常驻后按新的驻留时长重排')
+    bubble.dispose()
+  })
 })

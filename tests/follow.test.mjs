@@ -1,0 +1,63 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createFollower } from '../desktop/follow.js'
+import { desktopSnapshot } from '../lib/desktop.js'
+import { codexUsage, deepseekUsage } from '../assets/src/ui/usage.js'
+
+const idle = { running: false, used: 900, capacity: 1000 }
+const busy = { ...idle, running: true }
+const dsh = { running: false, percent: 23, compact: 1, tokens: 135, end: 0, ok: 0, fail: 0, errors: 0 }
+
+test('自动模式可以只跟随 DSH，断开后清空醉度，重连不补播', () => {
+  const follow = createFollower()
+  const first = follow('auto', null, dsh)
+  assert.equal(first.source, 'deepseek')
+  assert.equal(first.snapshot.used, 23)
+  assert.equal(first.snapshot.capacity, 100)
+  assert.equal(follow('auto', null, { ...dsh, compact: 2 }).snapshot.action, 'compaction')
+  assert.equal(follow('auto', null, null).snapshot, null)
+  assert.equal(follow('auto', null, { ...dsh, compact: 3 }).snapshot.action, null)
+})
+
+test('自动跟随正在工作的一端，同时工作保持原选择，关闭后切到在线端', () => {
+  const follow = createFollower()
+  assert.equal(follow('auto', idle, null).source, 'codex')
+  assert.equal(follow('auto', idle, { ...dsh, running: true }).source, 'deepseek')
+  assert.equal(follow('auto', busy, { ...dsh, running: true }).source, 'deepseek')
+  assert.equal(follow('auto', busy, dsh).source, 'codex')
+  assert.equal(follow('auto', null, dsh).source, 'deepseek')
+})
+
+test('锁定来源时忽略另一端，切换不补播', () => {
+  const follow = createFollower()
+  assert.equal(follow('codex', null, dsh).snapshot, null)
+  assert.equal(follow('deepseek', busy, null).snapshot, null)
+  assert.equal(follow('deepseek', busy, dsh).snapshot.used, 23)
+  assert.equal(follow('deepseek', busy, { ...dsh, tokens: 900 }).snapshot.action, 'drink')
+  assert.equal(follow('codex', { ...busy, action: 'cheer' }, dsh).snapshot.action, null)
+  assert.equal(follow('codex', idle, { ...dsh, compact: 2 }).snapshot.used, 900)
+})
+
+test('DSH 只发送标题、计费摘要和状态，省略正文、会话 ID 和错误原文', () => {
+  const runtime = {
+    workMode: 'thinking', spend: { tokensToday: 135, today: 2.33 }, tools: { ok: 0, fail: 0, lastFailMessage: 'private' },
+    period: 'peak', balance: { ok: true, total: 5.88, currency: 'CNY', details: 'private' },
+    errors: { count: 0 }, compaction: { seq: 1, sessionId: 'private' }, turnEndSeq: 0,
+  }
+  const status = desktopSnapshot(runtime, '23', encodeURIComponent('项目检查'))
+  assert.deepEqual(status, { ...dsh, running: true, interrupted: false, title: '项目检查',
+    today: 2.33, balance: 5.88, currency: 'CNY', signedOut: false, stale: false, period: 'peak' })
+  assert.equal(deepseekUsage(status).metrics[2][1], '峰时')
+  assert.equal(deepseekUsage({...status, period: 'valley'}).metrics[2][1], '谷时')
+  assert.equal(deepseekUsage({...status, signedOut: true}).metrics[1][1], '未登录')
+  assert.equal(desktopSnapshot(runtime, '23', '%broken').title, '')
+  for (const bad of [undefined, '', 'nan', '-1', '101']) assert.equal(desktopSnapshot(runtime, bad).percent, null)
+})
+
+test('Codex 额度重置后不展示过期占比，零用量与无数据区分', () => {
+  const data = {fiveHour: {used_percent: 0, resets_at: 1000}, week: {used_percent: 18, resets_at: 2000}}
+  assert.equal(codexUsage(data, 0).metrics[0][1], '0%')
+  assert.equal(codexUsage(data, 1000000).metrics[0][1], '—')
+  assert.equal(codexUsage(data, 1000000).metrics[1][1], '18%')
+  assert.equal(codexUsage({}).metrics[1][1], '—')
+})

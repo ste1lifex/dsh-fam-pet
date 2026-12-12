@@ -8,6 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { createMachine, idleClipForContext, pickActiveSessionId } from '../assets/src/pet/machine.js'
+import { createScoot } from '../assets/src/core/scoot.js'
 import { INTERACT_BY_LEVEL, BUILTIN } from '../assets/src/pet/lines.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -232,6 +233,28 @@ test('点击台词阶段表与 5 个醉度等级一一对齐，且 compaction �
   ])
   for (const key of [...INTERACT_BY_LEVEL, 'compaction']) {
     assert.ok(Array.isArray(BUILTIN[key]) && BUILTIN[key].length >= 4, '缺少台词池：' + key)
+  }
+})
+
+test('蠕动靠近边缘不越界，左右移动节奏一致且始终面向目的地', () => {
+  for (const [distance, duration] of [[120, 2200], [1000, 2800], [3600, 4200]]) {
+    const left = createScoot(-distance)
+    const right = createScoot(distance)
+    assert.equal(left.duration, duration)
+    assert.equal(right.duration, duration)
+    let last = left.frame(-1).progress
+    assert.equal(last, 0)
+    for (let t = 0; t < duration; t += 16) {
+      const a = left.frame(t)
+      const b = right.frame(t)
+      assert.equal(a.progress, b.progress)
+      assert.ok(last <= a.progress && a.progress < 1)
+      assert.match(a.transform, /scale\(\d/)
+      assert.match(b.transform, /scale\(-/)
+      last = a.progress
+    }
+    assert.equal(left.frame(duration).progress, 1)
+    assert.equal(right.frame(duration + 50).done, true)
   }
 })
 

@@ -27,13 +27,15 @@ import {
   settings, loadSettings, saveSettings, loadPos, savePos, loadSeen, saveSeen,
 } from './core/settings.js'
 import { defaultAnchoredPos, snapPosition, resolveAnchoredPos } from './core/position.js'
-import { formatMoney, drunkLevel as drunkLevelOf, drunkStage } from './shared/protocol.js'
+import { createScoot } from './core/scoot.js'
+import { drunkLevel as drunkLevelOf, drunkStage } from './shared/protocol.js'
 import { buildHitMask } from './render/hit-test.js'
 import { createPlayer } from './pet/player.js'
 import { createMachine } from './pet/machine.js'
 import { BUILTIN, INTERACT_BY_LEVEL, mergeLines } from './pet/lines.js'
 import { createBubble } from './ui/bubble.js'
 import { createPanel } from './ui/panel.js'
+import { deepseekUsage } from './ui/usage.js'
 import { createDrag } from './input/drag.js'
 import { createState } from './io/state.js'
 import { createSfx } from './core/sfx.js'
@@ -341,39 +343,19 @@ export function startPet(mountContainer, options) {
     return lines[name] || lines.idle
   }
 
-  function statusFoot(s) {
-    if (!s) return ''
-    const parts = []
-    parts.push('今日 <b>' + formatMoney(s.spend && s.spend.today, 'CNY') + '</b>')
-    const bal = s.balance
-    if (bal && bal.ok) {
-      parts.push('余额 <b>' + formatMoney(bal.total, bal.currency) + '</b>')
-    } else if (bal && bal.signedOut) {
-      parts.push('余额 <b>未登录</b>')
-    } else if (bal && bal.stale) {
-      parts.push('余额 <b>离线</b>')
-    }
-    const ctxPct = contextPercent()
-    parts.push('醉度 <b>' + (ctxPct === null ? '—' : ctxPct.toFixed(0) + '%') + '</b>')
-    return parts.join('')
-  }
-
-  function statusTag(s) {
+  function statusTag() {
     const stageLabel = drunkStage(drunkPercentNow()).label
-    if (!s) return stageLabel
-    const period = s.period === 'peak' ? '峰价' : '谷价'
-    return stageLabel + ' · ' + period
+    const percent = contextPercent()
+    return percent === null ? stageLabel : stageLabel + ' ' + percent.toFixed(0) + '%'
   }
 
   function showBill(extraText) {
     if (!settings.bubble) return
-    const s = lastState
     const text = extraText || pick(pickPool('idle')) || '……'
     lastSayAt = Date.now()
     bubble.show({
       text: text,
-      tag: statusTag(s),
-      foot: statusFoot(s),
+      tag: statusTag(),
       meter: drunkPercentNow(),
     })
     sfx.play('pop')
@@ -400,12 +382,22 @@ export function startPet(mountContainer, options) {
     return r
   }
 
+  function usage() {
+    const s = lastState
+    return [deepseekUsage(s && {
+      title: activeContext?.title, today: s.spend?.today, tokens: s.spend?.tokensToday,
+      balance: s.balance?.ok ? s.balance.total : null, currency: s.balance?.currency,
+      signedOut: s.balance?.signedOut, stale: s.balance?.stale, period: s.period,
+    })]
+  }
   const bubble = createBubble({
+    usage,
     settings: settings,
     anchorRect: anchorRect,
   })
 
   const panel = createPanel({
+    usage,
     getSettings: function () { return settings },
     onChange: function (patch) { applySettings(patch) },
     onAction: function (action) {
@@ -427,6 +419,7 @@ export function startPet(mountContainer, options) {
     if (sizeChanged) reflowPosition(true)
     panel.sync()
     if (bubble.visible) bubble.follow()
+    if (patch && ('bubblePersist' in patch || 'bubbleDwell' in patch)) bubble.retime()
     if (!settings.bubble) bubble.hide()
   }
 
@@ -465,12 +458,7 @@ export function startPet(mountContainer, options) {
       vp, b, settings.snapStrength, MARGIN
     )
     const targetX = targetPlaced.x
-    const dist = Math.abs(targetX - startX)
-    const moveMs = Math.round(clamp(dist * 2.8, 2200, 4200))
-    const pulses = Math.max(5, Math.round(moveMs / 460))
-    const dir = targetX >= startX ? 1 : -1
-    // Standby_C01 原图朝左：向左蠕动用 scaleX(1)，向右蠕动用 scaleX(-1)，全程锁定移动朝向，不在屏幕中线突然翻转
-    const travelSign = dir > 0 ? -1 : 1
+    const motion = createScoot(targetX - startX)
     const t0 = performance.now()
 
     host.style.transition = 'opacity .35s ease'
@@ -481,25 +469,14 @@ export function startPet(mountContainer, options) {
         stopScoot(true)
         return
       }
-      const u = clamp((now - t0) / moveMs, 0, 1)
-      const env = Math.sin(Math.PI * u)
-      const ph = 2 * Math.PI * pulses * u
-      // 一拱一拱的脉冲式推进：速度在 0.62x–1.38x 之间周期起伏，呈明显的蠕动感
-      const prog = clamp(u - (0.38 / (2 * Math.PI * pulses)) * Math.sin(ph) * env, 0, 1)
-      pet.pos = { x: startX + (targetX - startX) * prog, y: startY }
+      const { progress, transform, done } = motion.frame(now - t0)
+      pet.pos = { x: startX + (targetX - startX) * progress, y: startY }
       applyPosition()
-
-      const squish = Math.sin(ph) * env
-      const sx = travelSign * (1 + 0.055 * squish)
-      const sy = 1 - 0.065 * squish
-      const rot = 2.8 * Math.cos(ph) * env * dir
-      const bobY = -3.5 * Math.max(0, -squish)
-      stage.style.transform = 'translateY(' + bobY.toFixed(1) + 'px) rotate(' + rot.toFixed(2)
-        + 'deg) scale(' + sx.toFixed(3) + ',' + sy.toFixed(3) + ')'
+      stage.style.transform = transform
 
       if (bubble.visible) bubble.follow()
 
-      if (u < 1) {
+      if (!done) {
         scootRaf = requestAnimationFrame(step)
       } else {
         commitPlacement(targetPlaced, true)
@@ -509,7 +486,7 @@ export function startPet(mountContainer, options) {
     }
 
     scootRaf = requestAnimationFrame(step)
-    return moveMs
+    return motion.duration
   }
 
   function showInteractBubble() {
@@ -524,11 +501,13 @@ export function startPet(mountContainer, options) {
     lastClickAt = now
     ensureAudio()
     const ctxPct = contextPercent()
-    if (machine.base === 'idle' && ctxPct !== null && ctxPct > 60) {
+    if (machine.base === 'idle' && settings.scoot !== false && ctxPct !== null && ctxPct > 60) {
       // >60% 待机点击：触发 Standby_C01 并慢吞吞蠕动到屏幕另一侧
       const moveMs = scootAcrossScreen()
       machine.fire('interact', { force: true, durationMs: moveMs + 120 })
       showInteractBubble()
+      // 蠕动用掉大半气泡时长：延长到落地后还能读 2 秒多
+      bubble.extend(moveMs + 2500)
       return
     }
     if (!settings.bubble) {
@@ -566,10 +545,47 @@ export function startPet(mountContainer, options) {
   let lastThinkSayAt = 0
   let lastChatAt = Date.now()
 
+  // Keep polling while the desktop owns the character. Pause the existing
+  // player and input handlers rather than creating a second set on resume.
+  let desktopActive = null
+  let lastDesktopAt = 0
+  function setDesktopActive(active) {
+    if (active) lastDesktopAt = Date.now()
+    if (active === desktopActive) return
+    desktopActive = active
+    running = !active
+    host.style.display = active ? 'none' : ''
+    window.__dshFamPet.phase = active ? 'desktop' : 'running'
+    if (active) {
+      drag.cancelDrag()
+      stopScoot(true)
+      panel.close()
+      bubble.hide()
+      machine.clearActions()
+      player.pause()
+      return
+    }
+    layout()
+    reflowPosition(false)
+    lastChatAt = Date.now()
+    machine.setBase(lastState?.work?.mode && lastState.work.mode !== 'idle' ? 'think' : 'idle')
+    machine.start()
+    if (document.hidden) player.pause()
+    else if (player.isPaused) player.resume()
+  }
+
   const state = createState({
+    contextPercent,
+    contextTitle: () => activeContext?.title,
     onState: function (s) {
       lastState = s
+      setDesktopActive(s.desktopActive === true)
+      if (panel.isOpen) panel.refreshUsage()
+      if (bubble.visible) bubble.follow()
       if (running) machine.setBase(s.work && s.work.mode === 'idle' ? 'idle' : 'think')
+    },
+    onUnavailable: function () {
+      if (Date.now() - lastDesktopAt > 7000) setDesktopActive(false)
     },
     onEvent: onHostEvent,
   })
@@ -630,7 +646,7 @@ export function startPet(mountContainer, options) {
 
     if (type === 'topUp') {
       machine.fire('cheer')
-      say('credited', { tag: '硬币到账', foot: statusFoot(payload), meter: drunkPercentNow(), force: true })
+      say('credited', { tag: '硬币到账', meter: drunkPercentNow(), force: true })
       return
     }
 
@@ -639,7 +655,7 @@ export function startPet(mountContainer, options) {
       seen.lowBalanceAt = now
       saveSeen(seen)
       machine.fire('interrupt')
-      say('lowBalance', { tag: '余额见底', foot: statusFoot(payload), force: true })
+      say('lowBalance', { tag: '余额见底', force: true })
       return
     }
 
@@ -653,7 +669,6 @@ export function startPet(mountContainer, options) {
       const isPeak = payload.period === 'peak'
       say(isPeak ? 'peakTime' : 'valleyTime', {
         tag: isPeak ? '峰价 · 贵酒' : '谷价 · 畅饮',
-        foot: statusFoot(lastState),
         force: true,
       })
       return
@@ -719,13 +734,12 @@ export function startPet(mountContainer, options) {
   window.addEventListener('resize', onResize)
 
   function onVisibility() {
-    if (!running) return
     if (document.hidden) {
       drag.cancelDrag()
       player.pause()
       state.setIntervalMs(5000)
     } else {
-      player.resume()
+      if (running) player.resume()
       state.setIntervalMs(1000)
       state.poll()
     }
@@ -742,11 +756,8 @@ export function startPet(mountContainer, options) {
       const placed = resolveAnchoredPos(stored, viewport(), box(), settings.snapStrength, MARGIN)
       layout()
       commitPlacement(placed, !stored || !stored.anchor)
-      // 按保存的透明度淡入；不要在这里硬写 opacity=1，否则设置里的透明度重启后失效
-      applyOpacity()
-      running = true
-      window.__dshFamPet.phase = 'running'
-      machine.start()
+      // Don't briefly show a second pet before the first presence check.
+      host.style.display = 'none'
       state.start()
       // 窗口刚打开/恢复最大化时视口尺寸可能延后一帧才稳定，补一次贴边重排
       bootReflowRaf = requestAnimationFrame(function () {

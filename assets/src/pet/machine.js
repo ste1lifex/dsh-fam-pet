@@ -310,15 +310,20 @@ export function createMachine(opts) {
     playBase()
   }
 
-  function dispose() {
-    disposed = true
+  function clearActions() {
     clearOverlayTimer()
     queue = []
     overlay = null
   }
 
+  function dispose() {
+    disposed = true
+    clearActions()
+  }
+
   return {
     start,
+    clearActions,
     fire,
     setBase,
     onClipEnd,
