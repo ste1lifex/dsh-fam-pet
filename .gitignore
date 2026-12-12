@@ -5,3 +5,6 @@ __pycache__/
 # 本地素材源（数字画册 / 原始 GIF），仅供重建 assets/pet 用
 DigitalArtbook/
 assets/source-gifs/
+
+# 发布产物（网盘版 zip），由 tools/build-package.py 生成，不进版本库
+dist/
