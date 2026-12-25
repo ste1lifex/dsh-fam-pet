@@ -40,6 +40,8 @@
 
 想让醺儿跟随 Claude 的朋友，可以看看 [Claude 版](https://github.com/Danksteven117/dsh-fam-pet-claude-ver/tree/claude-support)。这个版本由 @Danksteven117 独立开发和维护，我这边还没测试过。
 
+想在 DSH Go 里用 4x 大版本的朋友，可以看看 [DSH Go 4x 宠物包](https://github.com/meesteryang/dsh-go-femme-soule-pet)。这个版本由 @meesteryang 独立维护，将原版动画重新导出为 4x 宠物包，不属于 DSH 插件。
+
 ## 她能干什么
 
 两端共用 33 段动画。下表列出 DSH 插件的触发条件，桌面版可触发的动作取决于所跟随的应用能提供哪些事件。
