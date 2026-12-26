@@ -12,6 +12,7 @@ import { pick } from '../assets/src/core/env.js'
 import { createScoot } from '../assets/src/core/scoot.js'
 import manifest from '../assets/src/pet/manifest.json'
 import { createDialogueEditor } from './dialogues.js'
+import { addLoginSwitch } from './startup.js'
 import { verify } from './verify.js'
 import { createFollower, sources } from './follow.js'
 import { checkRelease } from '../assets/src/shared/updates.js'
@@ -178,6 +179,7 @@ const panel = createPanel({
 })
 
 const dialogues = createDialogueEditor(panel.element, invoke)
+const refreshStartup = addLoginSwitch(panel.element, invoke)
 const updates = document.createElement('div')
 updates.className = 'updates'
 updates.innerHTML = '<span></span><button>检查更新</button><button>发布页</button><output aria-live="polite"></output>'
@@ -258,6 +260,7 @@ async function toggleMenu(open) {
   if (!settings.bubblePersist) bubble.hide()
   clearTimeout(settleTimer)
   panel.show()
+  refreshStartup()
   return paint()
 }
 let trip = null

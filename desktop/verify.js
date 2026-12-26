@@ -1,5 +1,6 @@
 // Exercise the same player, assets and state machine as normal mode in a real WebView2.
 import { createDialogueEditor } from './dialogues.js'
+import { addLoginSwitch } from './startup.js'
 import { BUILTIN } from '../assets/src/pet/lines.js'
 
 async function verifyLibrary() {
@@ -117,6 +118,9 @@ export async function verify({ player, machine, manifest, apply, snapshot, mask,
   await sleep(300)
   const whileOpen = anchor()
   const editor = panel.element
+  const login = editor.querySelector('#fam-login')
+  await waitFor(() => !login.disabled || login.indeterminate, 'Startup status unavailable')
+  const startup = !!login.closest('.row').offsetHeight && await verifyStartup(login)
   const summary = checkRows(editor)
   const invoke = window.__TAURI__.core.invoke
   const buttons = Array.from(editor.querySelectorAll('.acts button'), button => button.textContent)
@@ -163,13 +167,61 @@ export async function verify({ player, machine, manifest, apply, snapshot, mask,
   const summaryStayed = checkRows(editor)
   const scoot = await verifyScoot({ machine, interact, apply, samplePair, settings, anchor, toggleMenu, bubble })
   const updates = await verifyUpdates(panel, toggleMenu)
-  const ok = updates && library && buttons.join(',') === '台词库,归位,退出,完成' && !panel.isOpen && scoot.ok && usage && onlyUsage && onlyTitle && summary && summaryStayed && privateBubble && !lowered && raised && paused && resumed &&
+  const ok = startup && updates && library && buttons.join(',') === '台词库,归位,退出,完成' && !panel.isOpen && scoot.ok && usage && onlyUsage && onlyTitle && summary && summaryStayed && privateBubble && !lowered && raised && paused && resumed &&
     selected && stationary && styled && controls && updated && problems.length === 0 && mask.includes(0) && mask.includes(1) &&
     states.join(',') === 'lean,idle_b2,idle_c3,deal_b,compaction,lean,drink'
   return { ok, styled, controls, updated, selected, stationary, beforeOpen, whileOpen, afterClose, decoded, problems, states, runtime: navigator.userAgent,
-    updates, library, usage, onlyUsage, onlyTitle, summary, privateBubble, lowered, raised, paused, resumed, visibleAgain, scoot, buttons,
+    startup, updates, library, usage, onlyUsage, onlyTitle, summary, privateBubble, lowered, raised, paused, resumed, visibleAgain, scoot, buttons,
     hasTitle: !!snapshot?.title, hasFiveHour: !!snapshot?.fiveHour, hasWeek: !!snapshot?.week,
     used: snapshot?.used, capacity: snapshot?.capacity, running: snapshot?.running }
+}
+
+async function verifyStartup(login) {
+  // Exercise the actual IPC path. The native --verify guard rejects all writes.
+  if (!login.disabled) {
+    const before = login.checked
+    login.click()
+    await waitFor(() => !login.disabled, 'Startup readback failed')
+    if (login.checked !== before || !login.closest('.row').textContent.includes('自检不会修改')) {
+      throw Error('Startup write guard failed')
+    }
+  }
+  // A disconnected checkbox does not dispatch change on click in WebView2.
+  const host = document.createElement('div')
+  host.hidden = true
+  document.body.append(host)
+  try {
+    return await verifyStartupChanges(host.attachShadow({ mode: 'closed' }))
+  } finally {
+    host.remove()
+  }
+}
+
+async function verifyStartupChanges(shadow) {
+  const root = document.createElement('div')
+  shadow.append(root)
+  root.innerHTML = '<div class="row"><input aria-label="始终置顶"></div>'
+  let state = 'off', denied = false
+  const refresh = addLoginSwitch(root, async (_, { enabled }) => {
+    if (enabled === null) return state
+    if (denied) throw '拒绝访问'
+    state = enabled ? 'on' : 'off'
+    return state
+  })
+  const input = root.querySelector('#fam-login')
+  await refresh()
+  if (input.checked) return false
+  input.click()
+  await sleep(0)
+  if (!input.checked || state !== 'on') return false
+  denied = true
+  input.click()
+  await sleep(0)
+  if (!input.checked || !root.textContent.includes('拒绝访问')) return false
+  denied = false
+  input.click()
+  await sleep(0)
+  return !input.checked && state === 'off'
 }
 
 async function verifyUpdates(panel, toggleMenu) {

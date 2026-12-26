@@ -6,6 +6,7 @@ mod drag;
 mod fullscreen;
 mod instance;
 mod presence;
+mod startup;
 mod tray;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::{sync::Mutex, thread, time::Duration};
@@ -403,6 +404,7 @@ fn main() -> std::io::Result<()> {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            startup::login_startup,
             open_release,
             dialogues::read_lines,
             dialogues::write_lines,
