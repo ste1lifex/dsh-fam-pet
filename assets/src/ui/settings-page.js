@@ -663,7 +663,7 @@ export function makeSettingsSection(React) {
             h('label', { style: S.label, htmlFor: 'dshfam-bal-cred' }, '凭证名'),
             h('input', {
               id: 'dshfam-bal-cred', style: S.inputFlex, value: balCredential,
-              placeholder: 'SCNET_API_KEY（DSH 模型设置里那个 API 密钥的名字）',
+              placeholder: 'DEEPSEEK_API_KEY（DSH 模型设置里那个 API 密钥的名字）',
               onChange: function (e) { setBalCredential(e.target.value) },
             })
           )
@@ -704,7 +704,7 @@ export function makeSettingsSection(React) {
           })
         ),
         h('div', { style: S.hint },
-          '凭证名 = DSH 模型设置里这个供应商的 API 密钥名（环境变量式，如 SCNET_API_KEY）；不会把 key 存进插件设置。' +
+          '凭证名 = DSH 模型设置里这个供应商的 API 密钥名（环境变量式，如 DEEPSEEK_API_KEY）；不会把 key 存进插件设置。' +
           '字段路径从返回的 JSON 里取值，如 data.balance 或 items[0].balance。'),
         h('div', { style: S.row },
           h('button', { style: S.btn, type: 'button', disabled: busy || !config, onClick: testBalance }, '测试查询'),

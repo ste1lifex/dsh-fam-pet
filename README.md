@@ -140,7 +140,7 @@
 |---|---|
 | 启用自定义余额查询 | 勾上后取代 DeepSeek 账号余额显示（默认关） |
 | 查询 URL / 方法 | http/https 的 `GET` 或 `POST`（POST 发 `{}`） |
-| 认证 | `Bearer` / 自定义请求头 / 无。凭证名填 DSH 模型设置里那个 API 密钥的名字（如 `SCNET_API_KEY`），按名字去 DSH 凭证服务取，不会把 key 存进插件设置 |
+| 认证 | `Bearer` / 自定义请求头 / 无。凭证名填 DSH 模型设置里那个 API 密钥的名字（如 `DEEPSEEK_API_KEY`），按名字去 DSH 凭证服务取，不会把 key 存进插件设置 |
 | 字段路径 | 响应 JSON 里的数值字段，如 `data.balance`、`data.items[0].balance` |
 | 减去字段（可选） | 余额 = 字段路径 − 这个字段（如 OpenRouter：`data.total_credits` − `data.total_usage`） |
 | 货币 / 轮询间隔 | `CNY` / `USD`；秒，60–3600（默认 300） |
