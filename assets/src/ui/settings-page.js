@@ -573,7 +573,9 @@ export function makeSettingsSection(React) {
         h('div', { style: S.row },
           h('button', { style: S.btnPrimary, type: 'button', disabled: busy || !config, onClick: commitBilling }, '保存计费设置'),
           h('span', { style: S.status, role: 'status' }, billingStatus)
-        )
+        ),
+        h('div', { style: S.hint },
+          '只影响保存之后收到的新消息：今日花费是每条消息到达时按当时价目累加的，已记下的不会重算。第三方价目要真的被用到——会话的模型选择器得切到那个 provider 的模型。')
       ),
 
       h('div', { style: S.card, key: 'lines' },
