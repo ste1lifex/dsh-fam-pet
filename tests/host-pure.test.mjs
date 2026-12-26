@@ -270,3 +270,14 @@ test('设置归一化：billing 会跟着设置走', () => {
   assert.equal(plain.billing.peak, 'deepseek')
   assert.equal(plain.billing.fallback, 'zero')
 })
+
+test('normalizeBilling：命中价留空按未缓存输入价算（第三方无缓存折扣）', () => {
+  const b = normalizeBilling({ custom: [{ provider: 'x', model: 'm', miss: 2, out: 5 }] })
+  assert.equal(b.custom.length, 1)
+  assert.equal(b.custom[0].hit, 2)
+  // 显式写 0 是合法的「免费命中」，不能被当成留空
+  const z = normalizeBilling({ custom: [{ provider: 'x', model: 'm', hit: 0, miss: 2, out: 5 }] })
+  assert.equal(z.custom[0].hit, 0)
+  // 负价仍然是非法的
+  assert.equal(normalizeBilling({ custom: [{ provider: 'x', model: 'm', hit: -1, miss: 2, out: 5 }] }).custom.length, 0)
+})

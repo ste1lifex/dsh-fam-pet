@@ -54,6 +54,21 @@ const S = {
     padding: '5px 14px', fontSize: '12px', borderRadius: '7px', cursor: 'pointer',
     border: '1px solid #f0a2c0', background: '#8d2b52', color: '#fff3f8',
   },
+  rule: {
+    border: '1px solid color-mix(in srgb, currentColor 14%, transparent)',
+    borderRadius: '8px',
+    padding: '10px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '8px',
+  },
+  inputFlex: {
+    flex: '1 1 150px', minWidth: '120px', padding: '4px 7px', fontSize: '12px', borderRadius: '6px',
+    border: '1px solid color-mix(in srgb, currentColor 26%, transparent)',
+    background: 'color-mix(in srgb, currentColor 5%, transparent)',
+    color: 'inherit',
+  },
+  priceCell: { display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '11px', opacity: 0.85 },
   status: { fontSize: '11.5px', opacity: 0.7 },
   dirty: { fontSize: '11.5px', color: '#ffb457' },
   title: { fontSize: '12px', fontWeight: 700, opacity: 0.9 },
@@ -64,6 +79,48 @@ const FOCUS_CSS = `
 #dshfam-settings textarea:focus-visible,#dshfam-settings button:focus-visible{
   outline:1px solid #f0a2c0;outline-offset:1px}
 `
+
+function priceToText(v) {
+  if (Array.isArray(v)) return '[' + v.join(', ') + ']'
+  return v === undefined || v === null ? '' : String(v)
+}
+
+/** 价格输入框文本 → 数字 / [谷, 峰] 数组 / undefined（空）。非法值给 NaN，让 normalizeBilling 丢弃它。 */
+function parsePriceInput(text) {
+  const t = String(text == null ? '' : text).trim()
+  if (!t) return undefined
+  if (t.charAt(0) === '[') {
+    try {
+      const arr = JSON.parse(t)
+      return Array.isArray(arr) ? arr : NaN
+    } catch (e) { return NaN }
+  }
+  return Number(t)
+}
+
+function ruleToDraft(rule) {
+  return {
+    provider: rule.provider || '',
+    model: rule.model || '',
+    hit: priceToText(rule.hit),
+    miss: priceToText(rule.miss),
+    out: priceToText(rule.out),
+    unit: rule.unit === 'thousand' ? 'thousand' : 'million',
+  }
+}
+
+function draftToRule(d) {
+  const out = {
+    provider: String(d.provider || '').trim(),
+    model: String(d.model || '').trim(),
+    miss: parsePriceInput(d.miss),
+    out: parsePriceInput(d.out),
+    unit: d.unit === 'thousand' ? 'thousand' : 'million',
+  }
+  const hit = parsePriceInput(d.hit)
+  if (hit !== undefined) out.hit = hit
+  return out
+}
 
 export function makeSettingsSection(React) {
   const h = React.createElement
@@ -89,7 +146,7 @@ export function makeSettingsSection(React) {
     const [text, setText] = React.useState('')
     const [dirty, setDirty] = React.useState(false)
     const [paramStatus, setParamStatus] = React.useState('')
-    const [billingText, setBillingText] = React.useState('[]')
+    const [billingRules, setBillingRules] = React.useState([])
     const [billingPeak, setBillingPeak] = React.useState('deepseek')
     const [billingFallback, setBillingFallback] = React.useState('zero')
     const [billingStatus, setBillingStatus] = React.useState('')
@@ -116,7 +173,7 @@ export function makeSettingsSection(React) {
           const bill = normalizeBilling(s.billing)
           setBillingPeak(bill.peak)
           setBillingFallback(bill.fallback)
-          setBillingText(JSON.stringify(bill.custom, null, 2))
+          setBillingRules(bill.custom.map(ruleToDraft))
         })
         .catch(function () { if (alive) setParamStatus('读不到宿主配置（插件可能未启用）') })
       return function () { alive = false }
@@ -180,24 +237,31 @@ export function makeSettingsSection(React) {
       save({ settings: patch }, function (msg) { setParamStatus(msg) })
     }
 
+    function addBillingRule() {
+      setBillingRules(billingRules.concat([{ provider: '', model: '', hit: '', miss: '', out: '', unit: 'million' }]))
+    }
+
+    function updateBillingRule(index, key, value) {
+      setBillingRules(billingRules.map(function (r, i) {
+        return i === index ? Object.assign({}, r, { [key]: value }) : r
+      }))
+    }
+
+    function removeBillingRule(index) {
+      setBillingRules(billingRules.filter(function (_, i) { return i !== index }))
+    }
+
     function commitBilling() {
-      let rules
-      try {
-        rules = JSON.parse(billingText.trim() || '[]')
-      } catch (err) {
-        setBillingStatus('JSON 解析失败：' + (err && err.message))
+      const custom = billingRules.map(draftToRule)
+      const billing = normalizeBilling({ peak: billingPeak, fallback: billingFallback, custom: custom })
+      if (billing.custom.length !== custom.length) {
+        setBillingStatus('有价目没填对：每条至少要有「输入（未缓存）」和「输出」两个数字（或 [谷价, 峰价] 两元数组）')
         return
       }
-      if (!Array.isArray(rules)) {
-        setBillingStatus('自定义价目表要是一个数组：[ { … } ]')
-        return
-      }
-      const billing = normalizeBilling({ peak: billingPeak, fallback: billingFallback, custom: rules })
-      if (rules.length && !billing.custom.length) {
-        setBillingStatus('没有合法规则：每条要有 hit / miss / out 三个非负数字（或 [谷, 峰] 数组）')
-        return
-      }
-      save({ settings: { billing: billing } }, setBillingStatus)
+      save({ settings: { billing: billing } }, function (msg) {
+        setBillingStatus(msg)
+        setBillingRules(billing.custom.map(ruleToDraft))
+      })
     }
 
     /** 切换台词池前先问一句：未保存的修改会丢。 */
@@ -299,7 +363,7 @@ export function makeSettingsSection(React) {
       h('div', { style: S.card, key: 'billing' },
         h('div', { style: S.title }, '计费（自定义供应商）'),
         h('div', { style: S.hint },
-          '默认按 DeepSeek 官方价目与北京时间峰谷计费。用中转 / 第三方 / 本地模型时，在这里配自定义价目：按顺序匹配，首条命中生效。'),
+          '默认按 DeepSeek 官方价目与北京时间峰谷计费。用中转 / 第三方 / 本地模型时，在下面给它加一条价目：按顺序匹配，首条命中生效。'),
         h('div', { style: S.row },
           h('label', { style: S.label, htmlFor: 'dshfam-billing-peak' }, '峰谷规则'),
           h('select', {
@@ -320,16 +384,60 @@ export function makeSettingsSection(React) {
             h('option', { value: 'deepseek' }, '回退到 DeepSeek 内置价目')
           )
         ),
-        h('textarea', {
-          style: S.textarea,
-          value: billingText,
-          spellCheck: false,
-          'aria-label': '自定义价目表（JSON）',
-          placeholder: '[\n  { "provider": "openai", "model": "gpt-4o", "hit": 1.25, "miss": 2.5, "out": 10, "unit": "million" }\n]',
-          onChange: function (e) { setBillingText(e.target.value) },
+        h('div', { style: S.title }, '自定义价目'),
+        billingRules.length === 0
+          ? h('div', { style: S.hint }, '还没有自定义价目。非 DeepSeek 官方 provider 的调用会按上面的「非官方且未匹配」处理。')
+          : null,
+        billingRules.map(function (r, i) {
+          return h('div', { key: 'billing-rule-' + i, style: S.rule },
+            h('div', { style: S.row },
+              h('input', {
+                style: S.inputFlex, placeholder: 'Provider ID（如 openai；留空 = 任意）',
+                'aria-label': '价目 ' + (i + 1) + ' 的 Provider', value: r.provider,
+                onChange: function (e) { updateBillingRule(i, 'provider', e.target.value) },
+              }),
+              h('input', {
+                style: S.inputFlex, placeholder: '模型名（如 gpt-4o；留空 = 任意）',
+                'aria-label': '价目 ' + (i + 1) + ' 的模型', value: r.model,
+                onChange: function (e) { updateBillingRule(i, 'model', e.target.value) },
+              }),
+              h('button', { type: 'button', style: S.btn, onClick: function () { removeBillingRule(i) } }, '删除')
+            ),
+            h('div', { style: S.row },
+              h('label', { style: S.priceCell }, '输入（未缓存）',
+                h('input', {
+                  style: S.input, inputMode: 'decimal', value: r.miss,
+                  'aria-label': '价目 ' + (i + 1) + ' 的未缓存输入价',
+                  onChange: function (e) { updateBillingRule(i, 'miss', e.target.value) },
+                })),
+              h('label', { style: S.priceCell }, '缓存命中（可留空）',
+                h('input', {
+                  style: S.input, inputMode: 'decimal', value: r.hit,
+                  'aria-label': '价目 ' + (i + 1) + ' 的缓存命中输入价',
+                  onChange: function (e) { updateBillingRule(i, 'hit', e.target.value) },
+                })),
+              h('label', { style: S.priceCell }, '输出',
+                h('input', {
+                  style: S.input, inputMode: 'decimal', value: r.out,
+                  'aria-label': '价目 ' + (i + 1) + ' 的输出价',
+                  onChange: function (e) { updateBillingRule(i, 'out', e.target.value) },
+                })),
+              h('label', { style: S.priceCell }, '计价单位',
+                h('select', {
+                  style: S.select, value: r.unit,
+                  onChange: function (e) { updateBillingRule(i, 'unit', e.target.value) },
+                },
+                  h('option', { value: 'million' }, '元 / 百万 token'),
+                  h('option', { value: 'thousand' }, '元 / 千 token')
+                ))
+            )
+          )
         }),
+        h('div', { style: S.row },
+          h('button', { type: 'button', style: S.btn, disabled: busy || !config, onClick: addBillingRule }, '＋ 添加价目')
+        ),
         h('div', { style: S.hint },
-          '自定义价目表（JSON 数组）。字段：provider（provider id 子串，空或 * = 任意）、model（模型名子串，空或 * = 任意）、hit / miss / out（缓存命中输入 / 未缓存输入 / 输出，单位见 unit）、unit（million = 元/百万 token，默认；thousand = 元/千 token）。单价可写数字（全天同价）或 [谷价, 峰价] 两元数组。'),
+          '缓存命中留空 = 按「输入」价计 —— 不少第三方不区分缓存。想按峰谷两档价，单价写 [谷价, 峰价]。价格单位是「元」。'),
         h('div', { style: S.row },
           h('button', { style: S.btnPrimary, type: 'button', disabled: busy || !config, onClick: commitBilling }, '保存计费设置'),
           h('span', { style: S.status, role: 'status' }, billingStatus)

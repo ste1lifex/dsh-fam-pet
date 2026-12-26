@@ -99,23 +99,20 @@
 
 - **峰谷规则**：`DeepSeek 峰谷（北京时间）` 或 `无峰谷（一律按谷价）`
 - **非官方且未匹配**：`不计费（按 0 元）`（默认）或 `回退到 DeepSeek 内置价目`
-- **自定义价目表**（JSON 数组，按顺序匹配，首条命中生效）：
+- **自定义价目**：点「＋ 添加价目」，每条价目一张卡片：
 
-```json
-[
-  { "provider": "openai", "model": "gpt-4o", "hit": 1.25, "miss": 2.5, "out": 10, "unit": "million" }
-]
-```
-
-| 字段 | 说明 |
+| 字段 | 怎么填 |
 |---|---|
-| `provider` | provider id 子串（不区分大小写）；空串或 `*` = 任意 |
-| `model` | 模型名子串；空串或 `*` = 任意 |
-| `hit` / `miss` / `out` | 缓存命中输入 / 未缓存输入 / 输出单价；写一个数 = 全天同价，或 `[谷价, 峰价]` 两元数组 |
-| `unit` | `million`（元/百万 token，默认）或 `thousand`（元/千 token） |
+| Provider ID | provider 名字的子串（不区分大小写）；留空 = 任意 |
+| 模型名 | 模型名子串；留空 = 任意 |
+| 输入（未缓存） | 未命中缓存的输入单价 |
+| 缓存命中（可留空） | 缓存命中的输入单价；**留空 = 按「输入」价算**（不少第三方不区分缓存） |
+| 输出 | 输出单价 |
+| 计价单位 | 元 / 百万 token（默认）或 元 / 千 token |
 
+- 按顺序匹配，**首条命中生效**；想按峰谷两档价，单价写成 `[谷价, 峰价]`（如 `[0.5, 1]`）。
 - provider 是 DeepSeek 官方（`deepseek…`）时仍用内置价目；其它 provider 没命中任何规则时按「非官方且未匹配」处理（默认不计费）。
-- 设置存在宿主的 `.dshfam.json` 的 `settings.billing` 里（`{ peak, fallback, custom: [...] }`）；桌面版读的是同一份数值，会一起变对。
+- 也可以直接改宿主 `.dshfam.json` 的 `settings.billing`（`{ peak, fallback, custom: [{ provider, model, hit, miss, out, unit }] }`）；桌面版读的是同一份数值，会一起变对。
 
 ## 台词
 

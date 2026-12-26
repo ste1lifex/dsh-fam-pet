@@ -137,7 +137,7 @@ export const BILLING_DEFAULTS = Object.freeze({ peak: 'deepseek', fallback: 'zer
  * 计费设置归一化。结构固定为 { peak, fallback, custom: [...] }，非法条目丢弃。
  * custom 规则：{ provider, model, hit, miss, out, unit }
  *   provider / model：不区分大小写的子串匹配；空串或 '*' = 任意
- *   hit / miss / out：元；数字 = 全天同价，[谷, 峰] 数组 = 跟峰谷规则走
+ *   hit / miss / out：元；数字 = 全天同价，[谷, 峰] 数组 = 跟峰谷规则走；hit 留空 = 按 miss 同价
  *   unit：'million'（元/百万 token，默认）| 'thousand'（元/千 token）
  * peak：'deepseek'（北京时间峰谷，默认）| 'none'（不分峰谷，一律按谷价）
  * fallback：非 DeepSeek 官方 provider 且没命中规则时 —— 'zero'（不计费，默认）| 'deepseek'（回退内置价目）
@@ -150,9 +150,11 @@ export function normalizeBilling(raw) {
   const list = Array.isArray(raw.custom) ? raw.custom : []
   for (const item of list) {
     if (!item || typeof item !== 'object') continue
-    const hit = normalizePriceValue(item.hit)
     const miss = normalizePriceValue(item.miss)
     const outPrice = normalizePriceValue(item.out)
+    // 不少第三方不区分缓存命中：hit 留空就按 miss 同价
+    const hitInput = item.hit === undefined || item.hit === null || item.hit === ''
+    const hit = hitInput ? miss : normalizePriceValue(item.hit)
     if (hit === null || miss === null || outPrice === null) continue
     out.custom.push({
       provider: String(item.provider == null ? '' : item.provider).trim().slice(0, 80),
