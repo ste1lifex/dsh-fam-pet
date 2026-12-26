@@ -70,6 +70,7 @@ const S = {
   },
   priceCell: { display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '11px', opacity: 0.85 },
   checkRow: { display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', cursor: 'pointer' },
+  dash: { flex: '0 0 auto', opacity: 0.7 },
   status: { fontSize: '11.5px', opacity: 0.7 },
   dirty: { fontSize: '11.5px', color: '#ffb457' },
   title: { fontSize: '12px', fontWeight: 700, opacity: 0.9 },
@@ -126,6 +127,20 @@ function draftToRule(d) {
   return out
 }
 
+const TIMEZONES = [
+  ['Asia/Shanghai', '北京 · Asia/Shanghai（UTC+8）'],
+  ['Asia/Tokyo', '东京 · Asia/Tokyo（UTC+9）'],
+  ['Asia/Singapore', '新加坡 · Asia/Singapore（UTC+8）'],
+  ['Asia/Kolkata', '印度 · Asia/Kolkata（UTC+5:30）'],
+  ['Europe/London', '伦敦 · Europe/London（UTC+0/+1）'],
+  ['Europe/Berlin', '柏林 · Europe/Berlin（UTC+1/+2）'],
+  ['Europe/Moscow', '莫斯科 · Europe/Moscow（UTC+3）'],
+  ['America/New_York', '纽约 · America/New_York（UTC-5/-4）'],
+  ['America/Los_Angeles', '洛杉矶 · America/Los_Angeles（UTC-8/-7）'],
+  ['Australia/Sydney', '悉尼 · Australia/Sydney（UTC+10/+11）'],
+  ['UTC', 'UTC（UTC+0）'],
+]
+
 export function makeSettingsSection(React) {
   const h = React.createElement
 
@@ -157,6 +172,7 @@ export function makeSettingsSection(React) {
     const [billingWindows, setBillingWindows] = React.useState([['09:00', '12:00'], ['14:00', '18:00']])
     const [billingWeekends, setBillingWeekends] = React.useState(true)
     const [billingHolidays, setBillingHolidays] = React.useState(true)
+    const [dshModels, setDshModels] = React.useState([])
     const [billingStatus, setBillingStatus] = React.useState('')
     const [linesStatus, setLinesStatus] = React.useState('')
     const [busy, setBusy] = React.useState(false)
@@ -168,8 +184,10 @@ export function makeSettingsSection(React) {
       Promise.all([
         fetch(CONFIG_URL, { cache: 'no-store' }).then(r => r.ok ? r.json() : Promise.reject(Error())),
         fetch('/dsh-fam/assets/lines.json', { cache: 'no-store' }).then(r => r.json()).catch(() => null),
-      ]).then(function ([json, remote]) {
+        fetch(CONFIG_URL.replace(/\/config$/, '/models'), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
+      ]).then(function ([json, remote, modelsJson]) {
           if (!alive || !json) return
+          if (modelsJson && Array.isArray(modelsJson.models)) setDshModels(modelsJson.models)
           setDefaults(mergeLines(BUILTIN, remote))
           setConfig(json)
           const s = json.settings || {}
@@ -261,6 +279,17 @@ export function makeSettingsSection(React) {
 
     function removeBillingRule(index) {
       setBillingRules(billingRules.filter(function (_, i) { return i !== index }))
+    }
+
+    function addRuleFromModelIndex(idx) {
+      const m = dshModels[Number(idx)]
+      if (!m) return
+      const dup = billingRules.some(function (r) {
+        return String(r.provider || '').trim() === m.provider && String(r.model || '').trim() === m.id
+      })
+      if (dup) { setBillingStatus('这条模型已经有价目了'); return }
+      setBillingRules(billingRules.concat([{ provider: m.provider, model: m.id, hit: '', miss: '', out: '', unit: 'million' }]))
+      setBillingStatus('')
     }
 
     function addWindow() {
@@ -415,14 +444,24 @@ export function makeSettingsSection(React) {
           ? h('div', { style: S.rule },
             h('div', { style: S.row },
               h('label', { style: S.label, htmlFor: 'dshfam-billing-tz' }, '时区'),
-              h('input', {
-                id: 'dshfam-billing-tz', style: S.inputFlex, value: billingTz,
-                placeholder: 'Asia/Shanghai 或 UTC+8',
-                'aria-label': '时区（IANA 名或 UTC 偏移）',
-                onChange: function (e) { setBillingTz(e.target.value) },
-              })
+              h('select', {
+                id: 'dshfam-billing-tz', style: S.select,
+                value: TIMEZONES.some(function (t) { return t[0] === billingTz }) ? billingTz : '__custom__',
+                onChange: function (e) { setBillingTz(e.target.value === '__custom__' ? '' : e.target.value) },
+              },
+                TIMEZONES.map(function (t) { return h('option', { key: t[0], value: t[0] }, t[1]) }),
+                h('option', { value: '__custom__' }, '其他（手动输入）…')
+              )
             ),
-            h('div', { style: S.hint }, 'IANA 时区名（Asia/Shanghai、America/New_York，含夏令时）或固定偏移（UTC+8、+05:30）。'),
+            TIMEZONES.some(function (t) { return t[0] === billingTz })
+              ? null
+              : h('input', {
+                style: S.inputFlex, value: billingTz,
+                placeholder: 'IANA 名（America/New_York）或 UTC+9、+05:30',
+                'aria-label': '自定义时区',
+                onChange: function (e) { setBillingTz(e.target.value) },
+              }),
+            h('div', { style: S.hint }, 'IANA 时区名（含夏令时）或固定偏移（UTC+8、+05:30）。'),
             h('div', { style: S.title }, '高峰时段'),
             billingWindows.map(function (w, i) {
               return h('div', { style: S.row, key: 'billing-win-' + i },
@@ -430,7 +469,7 @@ export function makeSettingsSection(React) {
                   type: 'time', style: S.input, value: w[0], 'aria-label': '时段 ' + (i + 1) + ' 开始',
                   onChange: function (e) { updateWindow(i, 0, e.target.value) },
                 }),
-                h('span', { style: S.hint, role: 'presentation' }, '–'),
+                h('span', { style: S.dash, role: 'presentation' }, '–'),
                 h('input', {
                   type: 'time', style: S.input, value: w[1], 'aria-label': '时段 ' + (i + 1) + ' 结束',
                   onChange: function (e) { updateWindow(i, 1, e.target.value) },
@@ -463,6 +502,21 @@ export function makeSettingsSection(React) {
           )
         ),
         h('div', { style: S.title }, '自定义价目'),
+        dshModels.length
+          ? h('div', { style: S.row },
+            h('select', {
+              style: S.select, value: '',
+              'aria-label': '从 DSH 已配置的模型添加价目',
+              onChange: function (e) { addRuleFromModelIndex(e.target.value) },
+            },
+              h('option', { value: '' }, '＋ 从 DSH 已配置的模型选…（' + dshModels.length + '）'),
+              dshModels.map(function (m, i) {
+                return h('option', { key: 'dshm-' + i, value: String(i) },
+                  m.provider + ' · ' + (m.name && m.name !== m.id ? m.name + ' (' + m.id + ')' : m.id))
+              })
+            )
+          )
+          : null,
         billingRules.length === 0
           ? h('div', { style: S.hint }, '还没有自定义价目。非 DeepSeek 官方 provider 的调用会按上面的「非官方且未匹配」处理。')
           : null,
