@@ -11,7 +11,7 @@ import { costOf, priceFor, tokenCount, PRICES, DEFAULT_PRICE } from '../lib/bill
 import { cacheControlFor } from '../lib/routes.js'
 import {
   drunkPercent, drunkStage, drunkLevel, DRUNK_STAGES,
-  normalizeSettings, normalizeDialogues, formatMoney, SETTINGS_DEFAULTS,
+  normalizeSettings, normalizeDialogues, normalizeBilling, formatMoney, SETTINGS_DEFAULTS,
   DRUNK_K_DEFAULT, SIZE_MIN, SIZE_MAX, BUBBLE_SCALE_MIN, BUBBLE_SCALE_MAX,
 } from '../assets/src/shared/protocol.js'
 
@@ -202,4 +202,71 @@ test('设置：气泡驻留时长与常驻开关归一化', () => {
   assert.equal(normalizeSettings({ bubbleDwell: 'x' }).bubbleDwell, 0)
   assert.equal(normalizeSettings({ bubblePersist: true }).bubblePersist, true)
   assert.equal(normalizeSettings({ bubblePersist: 'yes' }).bubblePersist, false)
+})
+
+// ————————————— 自定义供应商计费 —————————————
+
+test('自定义价目：按 provider + 模型子串命中，数字=全天同价', () => {
+  const billing = {
+    peak: 'deepseek', fallback: 'zero',
+    custom: [{ provider: 'openai', model: 'gpt-4o', hit: 1, miss: 2, out: 10, unit: 'million' }],
+  }
+  const u = { inputTokens: 1_000_000, cacheReadTokens: 0, outputTokens: 1_000_000 }
+  assert.equal(costOf(u, 'gpt-4o-2026-01', BJ(10), { provider: 'openai', billing }), 12)
+  assert.equal(costOf(u, 'gpt-4o', BJ(22), { provider: 'openai', billing }), 12)
+  // 别的 provider 不命中 → fallback zero
+  assert.equal(costOf(u, 'gpt-4o', BJ(10), { provider: 'anthropic', billing }), 0)
+})
+
+test('自定义价目：unit=thousand 与 [谷, 峰] 两元数组', () => {
+  const billing = {
+    peak: 'deepseek', fallback: 'zero', custom: [
+      { provider: '', model: 'claude', hit: [0.1, 0.2], miss: [1, 2], out: [5, 10], unit: 'thousand' },
+    ],
+  }
+  const u = { inputTokens: 2000, cacheReadTokens: 0, outputTokens: 1000 }
+  assert.equal(costOf(u, 'claude-sonnet-4', BJ(10), { provider: 'any', billing }), 14)
+  assert.equal(costOf(u, 'claude-sonnet-4', BJ(22), { provider: 'any', billing }), 7)
+})
+
+test('peak:none 一律按谷价；非官方 provider 未命中默认 0 元', () => {
+  const u = { inputTokens: 1_000_000, cacheReadTokens: 0, outputTokens: 0 }
+  const valley = costOf(u, 'deepseek-v4-flash', BJ(22))
+  const flat = normalizeBilling({ peak: 'none' })
+  assert.equal(costOf(u, 'deepseek-v4-flash', BJ(10), { provider: 'deepseek-official', billing: flat }), valley)
+  assert.ok(costOf(u, 'deepseek-v4-flash', BJ(10), { provider: 'deepseek-official' }) > valley)
+  // 未配自定义规则的非官方 provider：默认不按 DeepSeek 价计费
+  assert.equal(costOf(u, 'some-unknown-model', BJ(10), { provider: 'openai' }), 0)
+  // fallback 调回 deepseek 时沿用内置价目（旧行为）
+  assert.ok(costOf(u, 'some-unknown-model', BJ(10), { provider: 'openai', billing: { fallback: 'deepseek' } }) > 0)
+  // 没传 provider / 官方 provider 仍是内置价目
+  assert.ok(costOf(u, 'deepseek-v4-flash', BJ(10)) > 0)
+})
+
+test('normalizeBilling：非法规则被丢弃、字段被规范', () => {
+  const b = normalizeBilling({
+    peak: 'weird', fallback: 'x', custom: [
+      { provider: ' openai ', model: 'gpt-4o', hit: 1, miss: 2, out: 3 },
+      { provider: 'bad', hit: -1, miss: 2, out: 3 },
+      null, 'x', { hit: [1], miss: [1, 2], out: 3, unit: 'thousand' },
+    ],
+  })
+  assert.equal(b.peak, 'deepseek')
+  assert.equal(b.fallback, 'zero')
+  assert.equal(b.custom.length, 2)
+  assert.equal(b.custom[0].provider, 'openai')
+  assert.equal(b.custom[0].unit, 'million')
+  assert.deepEqual(b.custom[1].hit, [1, 1])
+  assert.equal(b.custom[1].unit, 'thousand')
+})
+
+test('设置归一化：billing 会跟着设置走', () => {
+  const out = normalizeSettings({
+    billing: { peak: 'none', custom: [{ provider: 'x', model: 'm', hit: 1, miss: 2, out: 3 }] },
+  }, SETTINGS_DEFAULTS)
+  assert.equal(out.billing.peak, 'none')
+  assert.equal(out.billing.custom.length, 1)
+  const plain = normalizeSettings({}, SETTINGS_DEFAULTS)
+  assert.equal(plain.billing.peak, 'deepseek')
+  assert.equal(plain.billing.fallback, 'zero')
 })

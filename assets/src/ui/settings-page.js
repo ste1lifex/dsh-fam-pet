@@ -6,7 +6,7 @@
 // 所有修改都写到宿主：PUT /dsh-fam/config → $DSH_HOME/.dshfam.json。
 // 台词库改完立刻对下一次气泡生效，不需要刷新页面。
 
-import { DIALOGUE_KEYS, normalizeDialogues } from '../shared/protocol.js'
+import { DIALOGUE_KEYS, normalizeDialogues, normalizeBilling } from '../shared/protocol.js'
 import { CONFIG_URL } from '../core/env.js'
 import { RELEASE_PAGE } from '../shared/updates.js'
 import { BUILTIN, POOL_LABELS, mergeLines } from '../pet/lines.js'
@@ -89,6 +89,10 @@ export function makeSettingsSection(React) {
     const [text, setText] = React.useState('')
     const [dirty, setDirty] = React.useState(false)
     const [paramStatus, setParamStatus] = React.useState('')
+    const [billingText, setBillingText] = React.useState('[]')
+    const [billingPeak, setBillingPeak] = React.useState('deepseek')
+    const [billingFallback, setBillingFallback] = React.useState('zero')
+    const [billingStatus, setBillingStatus] = React.useState('')
     const [linesStatus, setLinesStatus] = React.useState('')
     const [busy, setBusy] = React.useState(false)
     const [defaults, setDefaults] = React.useState(BUILTIN)
@@ -109,6 +113,10 @@ export function makeSettingsSection(React) {
             idleChatterMinutes: s.idleChatterMinutes,
             idleChatterChance: s.idleChatterChance,
           })
+          const bill = normalizeBilling(s.billing)
+          setBillingPeak(bill.peak)
+          setBillingFallback(bill.fallback)
+          setBillingText(JSON.stringify(bill.custom, null, 2))
         })
         .catch(function () { if (alive) setParamStatus('读不到宿主配置（插件可能未启用）') })
       return function () { alive = false }
@@ -170,6 +178,26 @@ export function makeSettingsSection(React) {
         if (v !== '' && Number.isFinite(Number(v))) patch[key] = Number(v)
       }
       save({ settings: patch }, function (msg) { setParamStatus(msg) })
+    }
+
+    function commitBilling() {
+      let rules
+      try {
+        rules = JSON.parse(billingText.trim() || '[]')
+      } catch (err) {
+        setBillingStatus('JSON 解析失败：' + (err && err.message))
+        return
+      }
+      if (!Array.isArray(rules)) {
+        setBillingStatus('自定义价目表要是一个数组：[ { … } ]')
+        return
+      }
+      const billing = normalizeBilling({ peak: billingPeak, fallback: billingFallback, custom: rules })
+      if (rules.length && !billing.custom.length) {
+        setBillingStatus('没有合法规则：每条要有 hit / miss / out 三个非负数字（或 [谷, 峰] 数组）')
+        return
+      }
+      save({ settings: { billing: billing } }, setBillingStatus)
     }
 
     /** 切换台词池前先问一句：未保存的修改会丢。 */
@@ -265,6 +293,46 @@ export function makeSettingsSection(React) {
         h('div', { style: S.row },
           h('button', { style: S.btnPrimary, type: 'button', disabled: locked, onClick: commitNumbers }, '保存参数'),
           h('span', { style: S.status }, paramStatus)
+        )
+      ),
+
+      h('div', { style: S.card, key: 'billing' },
+        h('div', { style: S.title }, '计费（自定义供应商）'),
+        h('div', { style: S.hint },
+          '默认按 DeepSeek 官方价目与北京时间峰谷计费。用中转 / 第三方 / 本地模型时，在这里配自定义价目：按顺序匹配，首条命中生效。'),
+        h('div', { style: S.row },
+          h('label', { style: S.label, htmlFor: 'dshfam-billing-peak' }, '峰谷规则'),
+          h('select', {
+            id: 'dshfam-billing-peak', style: S.select, value: billingPeak,
+            onChange: function (e) { setBillingPeak(e.target.value) },
+          },
+            h('option', { value: 'deepseek' }, 'DeepSeek 峰谷（北京时间）'),
+            h('option', { value: 'none' }, '无峰谷（一律按谷价）')
+          )
+        ),
+        h('div', { style: S.row },
+          h('label', { style: S.label, htmlFor: 'dshfam-billing-fallback' }, '非官方且未匹配'),
+          h('select', {
+            id: 'dshfam-billing-fallback', style: S.select, value: billingFallback,
+            onChange: function (e) { setBillingFallback(e.target.value) },
+          },
+            h('option', { value: 'zero' }, '不计费（按 0 元）'),
+            h('option', { value: 'deepseek' }, '回退到 DeepSeek 内置价目')
+          )
+        ),
+        h('textarea', {
+          style: S.textarea,
+          value: billingText,
+          spellCheck: false,
+          'aria-label': '自定义价目表（JSON）',
+          placeholder: '[\n  { "provider": "openai", "model": "gpt-4o", "hit": 1.25, "miss": 2.5, "out": 10, "unit": "million" }\n]',
+          onChange: function (e) { setBillingText(e.target.value) },
+        }),
+        h('div', { style: S.hint },
+          '自定义价目表（JSON 数组）。字段：provider（provider id 子串，空或 * = 任意）、model（模型名子串，空或 * = 任意）、hit / miss / out（缓存命中输入 / 未缓存输入 / 输出，单位见 unit）、unit（million = 元/百万 token，默认；thousand = 元/千 token）。单价可写数字（全天同价）或 [谷价, 峰价] 两元数组。'),
+        h('div', { style: S.row },
+          h('button', { style: S.btnPrimary, type: 'button', disabled: busy || !config, onClick: commitBilling }, '保存计费设置'),
+          h('span', { style: S.status, role: 'status' }, billingStatus)
         )
       ),
 
