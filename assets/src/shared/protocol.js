@@ -115,6 +115,58 @@ export function normalizeDialogues(raw) {
   return out
 }
 
+// ————————————————————— 计费（自定义供应商） —————————————————————
+
+/** 单个价格：>=0 的数，或 [谷价, 峰价] 两元数组；非法返回 null。 */
+function normalizePriceValue(v) {
+  const num = (x) => {
+    const n = Number(x)
+    return Number.isFinite(n) && n >= 0 ? Math.min(n, 1e6) : null
+  }
+  if (Array.isArray(v)) {
+    const a = num(v[0])
+    const b = v.length > 1 ? num(v[1]) : a
+    return a === null || b === null ? null : [a, b]
+  }
+  return num(v)
+}
+
+export const BILLING_DEFAULTS = Object.freeze({ peak: 'deepseek', fallback: 'zero', custom: [] })
+
+/**
+ * 计费设置归一化。结构固定为 { peak, fallback, custom: [...] }，非法条目丢弃。
+ * custom 规则：{ provider, model, hit, miss, out, unit }
+ *   provider / model：不区分大小写的子串匹配；空串或 '*' = 任意
+ *   hit / miss / out：元；数字 = 全天同价，[谷, 峰] 数组 = 跟峰谷规则走
+ *   unit：'million'（元/百万 token，默认）| 'thousand'（元/千 token）
+ * peak：'deepseek'（北京时间峰谷，默认）| 'none'（不分峰谷，一律按谷价）
+ * fallback：非 DeepSeek 官方 provider 且没命中规则时 —— 'zero'（不计费，默认）| 'deepseek'（回退内置价目）
+ */
+export function normalizeBilling(raw) {
+  const out = { peak: BILLING_DEFAULTS.peak, fallback: BILLING_DEFAULTS.fallback, custom: [] }
+  if (!raw || typeof raw !== 'object') return out
+  if (raw.peak === 'deepseek' || raw.peak === 'none') out.peak = raw.peak
+  if (raw.fallback === 'zero' || raw.fallback === 'deepseek') out.fallback = raw.fallback
+  const list = Array.isArray(raw.custom) ? raw.custom : []
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue
+    const hit = normalizePriceValue(item.hit)
+    const miss = normalizePriceValue(item.miss)
+    const outPrice = normalizePriceValue(item.out)
+    if (hit === null || miss === null || outPrice === null) continue
+    out.custom.push({
+      provider: String(item.provider == null ? '' : item.provider).trim().slice(0, 80),
+      model: String(item.model == null ? '' : item.model).trim().slice(0, 120),
+      hit: hit,
+      miss: miss,
+      out: outPrice,
+      unit: item.unit === 'thousand' ? 'thousand' : 'million',
+    })
+    if (out.custom.length >= 50) break
+  }
+  return out
+}
+
 export const SETTINGS_DEFAULTS = Object.freeze({
   // —— 落盘在宿主（$DSH_HOME/.dshfam.json）——
   lowThreshold: LOW_THRESHOLD_DEFAULT,
@@ -122,6 +174,7 @@ export const SETTINGS_DEFAULTS = Object.freeze({
   idleChatterMinutes: IDLE_CHATTER_MINUTES_DEFAULT,
   idleChatterChance: IDLE_CHATTER_CHANCE_DEFAULT,
   dialogues: {},
+  billing: BILLING_DEFAULTS,
   // —— 只在本机 localStorage（这两项宿主也存一份，方便设置页展示）——
   mirror: 'auto',
   size: 1,
@@ -179,6 +232,7 @@ export function normalizeSettings(raw, base) {
       if (Array.isArray(raw.dialogues[key]) && !raw.dialogues[key].length) delete out.dialogues[key]
     }
   }
+  out.billing = raw.billing !== undefined ? normalizeBilling(raw.billing) : normalizeBilling(out.billing)
   return out
 }
 

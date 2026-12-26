@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createStore } from '../lib/store.js'
 import { registerEvents } from '../lib/events.js'
+import { normalizeBilling } from '../assets/src/shared/protocol.js'
 
 function emitter() {
   const map = new Map()
@@ -109,4 +110,51 @@ test('spend 只累计聚焦会话的 token；切会话清零重计', async (t) =
   assert.equal(store.runtime.spend.focusTokens, 0, '切会话后焦点累计清零')
   store.noteSpend(0.01, 400, 3, { provider: 'p', model: 'm' }, 'sub')
   assert.equal(store.runtime.spend.focusTokens, 400)
+})
+
+test('assistant/message 的花费按 provider 走自定义价目', async (t) => {
+  const { store, root } = await setup(t)
+  store.setFocusSession('main')
+  store.runtime.settings.billing = normalizeBilling({
+    peak: 'none',
+    fallback: 'zero',
+    custom: [{ provider: 'openai', model: 'gpt-4o', hit: 1, miss: 2, out: 10, unit: 'million' }],
+  })
+  const before = store.runtime.spend.today
+  root.emit('session/event', { id: 'main' }, {
+    type: 'assistant/message',
+    time: Date.now(),
+    data: {
+      turn: 1,
+      usage: { inputTokens: 1_000_000, cacheReadTokens: 0, outputTokens: 0 },
+      message: { source: { provider: 'openai', model: 'gpt-4o' } },
+    },
+  })
+  assert.ok(Math.abs((store.runtime.spend.today - before) - 2) < 1e-9, 'gpt-4o 未缓存输入 2 元/百万')
+
+  // 没有规则的第三方 provider：默认不计费（不再是 DeepSeek 的价）
+  const mid = store.runtime.spend.today
+  root.emit('session/event', { id: 'main' }, {
+    type: 'assistant/message',
+    time: Date.now(),
+    data: {
+      turn: 2,
+      usage: { inputTokens: 1_000_000, cacheReadTokens: 0, outputTokens: 0 },
+      message: { source: { provider: 'openrouter', model: 'mystery-model' } },
+    },
+  })
+  assert.equal(store.runtime.spend.today, mid)
+
+  // DeepSeek 官方仍用内置价目
+  const beforeDs = store.runtime.spend.today
+  root.emit('session/event', { id: 'main' }, {
+    type: 'assistant/message',
+    time: Date.now(),
+    data: {
+      turn: 3,
+      usage: { inputTokens: 1_000_000, cacheReadTokens: 0, outputTokens: 0 },
+      message: { source: { provider: 'deepseek-official', model: 'deepseek-v4-flash' } },
+    },
+  })
+  assert.ok(store.runtime.spend.today > beforeDs)
 })
