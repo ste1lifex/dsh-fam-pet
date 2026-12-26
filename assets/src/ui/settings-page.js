@@ -69,6 +69,7 @@ const S = {
     color: 'inherit',
   },
   priceCell: { display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '11px', opacity: 0.85 },
+  checkRow: { display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', cursor: 'pointer' },
   status: { fontSize: '11.5px', opacity: 0.7 },
   dirty: { fontSize: '11.5px', color: '#ffb457' },
   title: { fontSize: '12px', fontWeight: 700, opacity: 0.9 },
@@ -78,6 +79,9 @@ const FOCUS_CSS = `
 #dshfam-settings input:focus-visible,#dshfam-settings select:focus-visible,
 #dshfam-settings textarea:focus-visible,#dshfam-settings button:focus-visible{
   outline:1px solid #f0a2c0;outline-offset:1px}
+/* 原生下拉菜单的 option 不会继承 select 的透明背景：深色主题下不设色就是白字白底 */
+#dshfam-settings select{color-scheme:dark}
+#dshfam-settings select option{background-color:#2a1d33;color:#f0e6f5}
 `
 
 function priceToText(v) {
@@ -149,6 +153,10 @@ export function makeSettingsSection(React) {
     const [billingRules, setBillingRules] = React.useState([])
     const [billingPeak, setBillingPeak] = React.useState('deepseek')
     const [billingFallback, setBillingFallback] = React.useState('zero')
+    const [billingTz, setBillingTz] = React.useState('Asia/Shanghai')
+    const [billingWindows, setBillingWindows] = React.useState([['09:00', '12:00'], ['14:00', '18:00']])
+    const [billingWeekends, setBillingWeekends] = React.useState(true)
+    const [billingHolidays, setBillingHolidays] = React.useState(true)
     const [billingStatus, setBillingStatus] = React.useState('')
     const [linesStatus, setLinesStatus] = React.useState('')
     const [busy, setBusy] = React.useState(false)
@@ -174,6 +182,10 @@ export function makeSettingsSection(React) {
           setBillingPeak(bill.peak)
           setBillingFallback(bill.fallback)
           setBillingRules(bill.custom.map(ruleToDraft))
+          setBillingTz(bill.schedule.tz)
+          setBillingWindows(bill.schedule.windows.map(function (w) { return w.slice() }))
+          setBillingWeekends(bill.schedule.weekendsValley)
+          setBillingHolidays(bill.schedule.cnHolidays)
         })
         .catch(function () { if (alive) setParamStatus('读不到宿主配置（插件可能未启用）') })
       return function () { alive = false }
@@ -251,16 +263,40 @@ export function makeSettingsSection(React) {
       setBillingRules(billingRules.filter(function (_, i) { return i !== index }))
     }
 
+    function addWindow() {
+      setBillingWindows(billingWindows.concat([['09:00', '12:00']]))
+    }
+    function updateWindow(index, side, value) {
+      setBillingWindows(billingWindows.map(function (w, i) {
+        if (i !== index) return w
+        const next = w.slice(); next[side] = value; return next
+      }))
+    }
+    function removeWindow(index) {
+      setBillingWindows(billingWindows.filter(function (_, i) { return i !== index }))
+    }
+
     function commitBilling() {
       const custom = billingRules.map(draftToRule)
-      const billing = normalizeBilling({ peak: billingPeak, fallback: billingFallback, custom: custom })
+      const billing = normalizeBilling({
+        peak: billingPeak, fallback: billingFallback, custom: custom,
+        schedule: { tz: billingTz, windows: billingWindows, weekendsValley: billingWeekends, cnHolidays: billingHolidays },
+      })
       if (billing.custom.length !== custom.length) {
         setBillingStatus('有价目没填对：每条至少要有「输入（未缓存）」和「输出」两个数字（或 [谷价, 峰价] 两元数组）')
+        return
+      }
+      if (billingPeak === 'custom' && billing.schedule.windows.length !== billingWindows.length) {
+        setBillingStatus('高峰时段没填对：每段要是 HH:MM，且开始早于结束')
         return
       }
       save({ settings: { billing: billing } }, function (msg) {
         setBillingStatus(msg)
         setBillingRules(billing.custom.map(ruleToDraft))
+        setBillingTz(billing.schedule.tz)
+        setBillingWindows(billing.schedule.windows.map(function (w) { return w.slice() }))
+        setBillingWeekends(billing.schedule.weekendsValley)
+        setBillingHolidays(billing.schedule.cnHolidays)
       })
     }
 
@@ -370,10 +406,52 @@ export function makeSettingsSection(React) {
             id: 'dshfam-billing-peak', style: S.select, value: billingPeak,
             onChange: function (e) { setBillingPeak(e.target.value) },
           },
-            h('option', { value: 'deepseek' }, 'DeepSeek 峰谷（北京时间）'),
-            h('option', { value: 'none' }, '无峰谷（一律按谷价）')
+            h('option', { value: 'deepseek' }, 'DeepSeek 规则（北京时间 UTC+8）'),
+            h('option', { value: 'none' }, '无峰谷（一律按谷价）'),
+            h('option', { value: 'custom' }, '自定义时段…')
           )
         ),
+        billingPeak === 'custom'
+          ? h('div', { style: S.rule },
+            h('div', { style: S.row },
+              h('label', { style: S.label, htmlFor: 'dshfam-billing-tz' }, '时区'),
+              h('input', {
+                id: 'dshfam-billing-tz', style: S.inputFlex, value: billingTz,
+                placeholder: 'Asia/Shanghai 或 UTC+8',
+                'aria-label': '时区（IANA 名或 UTC 偏移）',
+                onChange: function (e) { setBillingTz(e.target.value) },
+              })
+            ),
+            h('div', { style: S.hint }, 'IANA 时区名（Asia/Shanghai、America/New_York，含夏令时）或固定偏移（UTC+8、+05:30）。'),
+            h('div', { style: S.title }, '高峰时段'),
+            billingWindows.map(function (w, i) {
+              return h('div', { style: S.row, key: 'billing-win-' + i },
+                h('input', {
+                  type: 'time', style: S.input, value: w[0], 'aria-label': '时段 ' + (i + 1) + ' 开始',
+                  onChange: function (e) { updateWindow(i, 0, e.target.value) },
+                }),
+                h('span', { style: S.hint, role: 'presentation' }, '–'),
+                h('input', {
+                  type: 'time', style: S.input, value: w[1], 'aria-label': '时段 ' + (i + 1) + ' 结束',
+                  onChange: function (e) { updateWindow(i, 1, e.target.value) },
+                }),
+                h('button', { type: 'button', style: S.btn, onClick: function () { removeWindow(i) } }, '删除')
+              )
+            }),
+            h('div', { style: S.row },
+              h('button', { type: 'button', style: S.btn, disabled: busy || !config || billingWindows.length >= 8, onClick: addWindow }, '＋ 添加时段')
+            ),
+            h('label', { style: S.checkRow },
+              h('input', { type: 'checkbox', checked: billingWeekends, onChange: function (e) { setBillingWeekends(e.target.checked) } }),
+              ' 周末全天按谷价'
+            ),
+            h('label', { style: S.checkRow },
+              h('input', { type: 'checkbox', checked: billingHolidays, onChange: function (e) { setBillingHolidays(e.target.checked) } }),
+              ' 中国法定节假日全天按谷价'
+            ),
+            h('div', { style: S.hint }, '其余时段为谷价。DeepSeek 官方规则：北京时间（UTC+8）周一至周五 09:00–12:00、14:00–18:00 高峰（不含中国法定节假日），其余时段含周末、法定节假日全天为谷价（半价）。')
+          )
+          : null,
         h('div', { style: S.row },
           h('label', { style: S.label, htmlFor: 'dshfam-billing-fallback' }, '非官方且未匹配'),
           h('select', {
