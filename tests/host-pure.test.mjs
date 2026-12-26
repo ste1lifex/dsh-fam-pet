@@ -6,12 +6,13 @@ import assert from 'node:assert/strict'
 
 import {
   computePeriod, nextPeriodChangeAt, bjDayKey, holidaysOutdated, HOLIDAY_VALLEY,
+  computeSchedulePeriod, zonedParts,
 } from '../lib/period.js'
-import { costOf, priceFor, tokenCount, PRICES, DEFAULT_PRICE } from '../lib/billing.js'
+import { costOf, priceFor, tokenCount, PRICES, DEFAULT_PRICE, effectivePeriod } from '../lib/billing.js'
 import { cacheControlFor } from '../lib/routes.js'
 import {
   drunkPercent, drunkStage, drunkLevel, DRUNK_STAGES,
-  normalizeSettings, normalizeDialogues, normalizeBilling, formatMoney, SETTINGS_DEFAULTS,
+  normalizeSettings, normalizeDialogues, normalizeBilling, normalizeSchedule, DEFAULT_SCHEDULE, formatMoney, SETTINGS_DEFAULTS,
   DRUNK_K_DEFAULT, SIZE_MIN, SIZE_MAX, BUBBLE_SCALE_MIN, BUBBLE_SCALE_MAX,
 } from '../assets/src/shared/protocol.js'
 
@@ -269,4 +270,87 @@ test('设置归一化：billing 会跟着设置走', () => {
   const plain = normalizeSettings({}, SETTINGS_DEFAULTS)
   assert.equal(plain.billing.peak, 'deepseek')
   assert.equal(plain.billing.fallback, 'zero')
+})
+
+test('normalizeBilling：命中价留空按未缓存输入价算（第三方无缓存折扣）', () => {
+  const b = normalizeBilling({ custom: [{ provider: 'x', model: 'm', miss: 2, out: 5 }] })
+  assert.equal(b.custom.length, 1)
+  assert.equal(b.custom[0].hit, 2)
+  // 显式写 0 是合法的「免费命中」，不能被当成留空
+  const z = normalizeBilling({ custom: [{ provider: 'x', model: 'm', hit: 0, miss: 2, out: 5 }] })
+  assert.equal(z.custom[0].hit, 0)
+  // 负价仍然是非法的
+  assert.equal(normalizeBilling({ custom: [{ provider: 'x', model: 'm', hit: -1, miss: 2, out: 5 }] }).custom.length, 0)
+})
+
+// ————————————— 自定义峰谷时段（时区） —————————————
+
+test('zonedParts：IANA 时区与 UTC 偏移都能算（北京时间 +8）', () => {
+  const ts = Date.parse('2026-12-10T01:00:00Z')   // 北京 09:00 周四
+  const bj = zonedParts(ts, 'Asia/Shanghai')
+  assert.equal(bj.minutes, 9 * 60)
+  assert.equal(bj.dow, 4)
+  assert.equal(bj.date, '2026-12-10')
+  assert.equal(zonedParts(ts, 'UTC+8').minutes, 9 * 60)
+  assert.equal(zonedParts(ts, 'UTC').minutes, 60)
+  assert.equal(zonedParts(ts, '-05:00').minutes, 20 * 60)   // 前一天 20:00
+  assert.equal(zonedParts(ts, 'America/New_York').minutes, 20 * 60)
+})
+
+test('computeSchedulePeriod：默认 DeepSeek 时段（北京）', () => {
+  const s = DEFAULT_SCHEDULE
+  const at = (h, day = 10) => Date.parse(`2026-12-${day}T${String(h).padStart(2, '0')}:00:00+08:00`)
+  assert.equal(computeSchedulePeriod(at(10), s), 'peak')
+  assert.equal(computeSchedulePeriod(at(13), s), 'valley')
+  assert.equal(computeSchedulePeriod(at(15), s), 'peak')
+  assert.equal(computeSchedulePeriod(at(18), s), 'valley')
+  assert.equal(computeSchedulePeriod(at(10, 12), s), 'valley', '周六全天谷价')
+  // 10-01 国庆节（周四）10:00 → 节假日谷价
+  assert.equal(computeSchedulePeriod(Date.parse('2026-10-01T10:00:00+08:00'), s), 'valley')
+})
+
+test('computeSchedulePeriod：可改时段 / 周末 / 节假日 / 时区', () => {
+  const base = { tz: 'Asia/Shanghai', windows: [['20:00', '22:00']], weekendsValley: true, cnHolidays: true }
+  const at = (h) => Date.parse(`2026-12-10T${String(h).padStart(2, '0')}:00:00+08:00`)
+  assert.equal(computeSchedulePeriod(at(21), base), 'peak')
+  assert.equal(computeSchedulePeriod(at(10), base), 'valley')
+  assert.equal(computeSchedulePeriod(at(21), { ...base, weekendsValley: false }), 'peak')
+  assert.equal(computeSchedulePeriod(at(10), { ...base, weekendsValley: false }), 'valley', '周六 10:00 不在自定义窗口')
+  // 周日 21:00 在窗口里，但周末谷价开启 → valley
+  assert.equal(computeSchedulePeriod(Date.parse('2026-12-13T21:00:00+08:00'), base), 'valley')
+  // 时区换成 UTC：北京 21:00 = UTC 13:00 → 不在 20-22 窗口
+  assert.equal(computeSchedulePeriod(at(21), { ...base, tz: 'UTC' }), 'valley')
+  assert.equal(computeSchedulePeriod(Date.parse('2026-12-10T21:00:00Z'), { ...base, tz: 'UTC' }), 'peak')
+  // 节假日关掉：国庆 10:00 → 按窗口算（这里窗口设为 9-12）
+  const hol = { tz: 'Asia/Shanghai', windows: [['09:00', '12:00']], weekendsValley: true, cnHolidays: false }
+  assert.equal(computeSchedulePeriod(Date.parse('2026-10-01T10:00:00+08:00'), hol), 'peak')
+  assert.equal(computeSchedulePeriod(Date.parse('2026-10-01T10:00:00+08:00'), { ...hol, cnHolidays: true }), 'valley')
+})
+
+test('effectivePeriod / costOf：custom 时段 + 时区能走到价目上', () => {
+  const billing = normalizeBilling({
+    peak: 'custom',
+    schedule: { tz: 'UTC', windows: [['20:00', '22:00']], weekendsValley: true, cnHolidays: true },
+    custom: [{ provider: 'x', model: 'm', hit: 1, miss: [1, 2], out: [2, 4] }],
+  })
+  const u = { inputTokens: 1_000_000, cacheReadTokens: 0, outputTokens: 0 }
+  const tsPeak = Date.parse('2026-12-10T21:00:00Z')   // UTC 21:00，在窗口 → peak → miss 2
+  const tsValley = Date.parse('2026-12-10T10:00:00Z')
+  assert.equal(effectivePeriod(tsPeak, billing), 'peak')
+  assert.equal(effectivePeriod(tsValley, billing), 'valley')
+  assert.equal(costOf(u, 'm', tsPeak, { provider: 'x', billing }), 2)
+  assert.equal(costOf(u, 'm', tsValley, { provider: 'x', billing }), 1)
+})
+
+test('normalizeSchedule：非法窗口丢弃、缺省回落到默认（9-12 / 14-18）', () => {
+  const s = normalizeSchedule({ tz: ' UTC+9 ', windows: [['9:00', '12:00'], ['bad'], ['14:00', '14:00'], ['18:00', '20:00']], weekendsValley: false })
+  assert.equal(s.tz, 'UTC+9')
+  assert.deepEqual(s.windows, [['09:00', '12:00'], ['18:00', '20:00']])
+  assert.equal(s.weekendsValley, false)
+  const d = normalizeSchedule(null)
+  assert.equal(d.tz, 'Asia/Shanghai')
+  assert.deepEqual(d.windows, [['09:00', '12:00'], ['14:00', '18:00']])
+  assert.equal(d.cnHolidays, true)
+  assert.equal(normalizeBilling({ peak: 'custom' }).peak, 'custom')
+  assert.equal(normalizeBilling({}).peak, 'deepseek')
 })

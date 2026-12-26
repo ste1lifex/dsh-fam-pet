@@ -131,28 +131,105 @@ function normalizePriceValue(v) {
   return num(v)
 }
 
+export const DEFAULT_SCHEDULE = Object.freeze({
+  tz: 'Asia/Shanghai',
+  windows: [['09:00', '12:00'], ['14:00', '18:00']],
+  weekendsValley: true,
+  cnHolidays: true,
+})
+
+function normHHMM(v) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(v == null ? '' : v).trim())
+  if (!m) return null
+  const h = Number(m[1]); const mi = Number(m[2])
+  if (h > 24 || mi > 59 || (h === 24 && mi > 0)) return null
+  return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0')
+}
+
+/** 自定义峰谷时段：tz（IANA 名或 UTC±HH:MM）、windows（[['09:00','12:00'], …]）、周末/中国法定节假日是否全天谷价。 */
+export function normalizeSchedule(raw) {
+  const out = {
+    tz: DEFAULT_SCHEDULE.tz,
+    windows: DEFAULT_SCHEDULE.windows.map(function (w) { return w.slice() }),
+    weekendsValley: true,
+    cnHolidays: true,
+  }
+  if (!raw || typeof raw !== 'object') return out
+  if (typeof raw.tz === 'string' && raw.tz.trim()) out.tz = raw.tz.trim().slice(0, 64)
+  if (Array.isArray(raw.windows)) {
+    const list = []
+    for (const w of raw.windows) {
+      if (!Array.isArray(w) || w.length < 2) continue
+      const a = normHHMM(w[0]); const b = normHHMM(w[1])
+      if (!a || !b || a === b) continue
+      list.push([a, b])
+      if (list.length >= 8) break
+    }
+    if (list.length) out.windows = list
+  }
+  if (typeof raw.weekendsValley === 'boolean') out.weekendsValley = raw.weekendsValley
+  if (typeof raw.cnHolidays === 'boolean') out.cnHolidays = raw.cnHolidays
+  return out
+}
+
+export const BALANCE_DEFAULTS = Object.freeze({
+  enabled: false,
+  url: '',
+  method: 'GET',
+  auth: 'bearer',
+  credential: '',
+  headerName: 'x-api-key',
+  jsonPath: '',
+  subtractPath: '',
+  currency: 'CNY',
+  intervalSec: 300,
+})
+
+/** 自定义余额查询设置（默认关闭；开启后不用 DeepSeek 账号余额）。 */
+export function normalizeBalance(raw) {
+  const out = { ...BALANCE_DEFAULTS }
+  if (!raw || typeof raw !== 'object') return out
+  if (typeof raw.enabled === 'boolean') out.enabled = raw.enabled
+  if (typeof raw.url === 'string') out.url = raw.url.trim().slice(0, 500)
+  if (raw.method === 'POST' || raw.method === 'GET') out.method = raw.method
+  if (raw.auth === 'none' || raw.auth === 'bearer' || raw.auth === 'header') out.auth = raw.auth
+  if (typeof raw.credential === 'string') out.credential = raw.credential.trim().slice(0, 120)
+  if (typeof raw.headerName === 'string' && raw.headerName.trim()) out.headerName = raw.headerName.trim().slice(0, 60)
+  if (typeof raw.jsonPath === 'string') out.jsonPath = raw.jsonPath.trim().slice(0, 200)
+  if (typeof raw.subtractPath === 'string') out.subtractPath = raw.subtractPath.trim().slice(0, 200)
+  if (raw.currency === 'USD') out.currency = 'USD'
+  if (raw.currency === 'CNY') out.currency = 'CNY'
+  const sec = Number(raw.intervalSec)
+  if (Number.isFinite(sec)) out.intervalSec = Math.min(3600, Math.max(60, Math.round(sec)))
+  return out
+}
+
 export const BILLING_DEFAULTS = Object.freeze({ peak: 'deepseek', fallback: 'zero', custom: [] })
 
 /**
  * 计费设置归一化。结构固定为 { peak, fallback, custom: [...] }，非法条目丢弃。
  * custom 规则：{ provider, model, hit, miss, out, unit }
  *   provider / model：不区分大小写的子串匹配；空串或 '*' = 任意
- *   hit / miss / out：元；数字 = 全天同价，[谷, 峰] 数组 = 跟峰谷规则走
+ *   hit / miss / out：元；数字 = 全天同价，[谷, 峰] 数组 = 跟峰谷规则走；hit 留空 = 按 miss 同价
  *   unit：'million'（元/百万 token，默认）| 'thousand'（元/千 token）
- * peak：'deepseek'（北京时间峰谷，默认）| 'none'（不分峰谷，一律按谷价）
+ * peak：'deepseek'（北京时间峰谷，默认）| 'none'（不分峰谷，一律按谷价）| 'custom'（用 schedule 自定义时段）
  * fallback：非 DeepSeek 官方 provider 且没命中规则时 —— 'zero'（不计费，默认）| 'deepseek'（回退内置价目）
  */
 export function normalizeBilling(raw) {
-  const out = { peak: BILLING_DEFAULTS.peak, fallback: BILLING_DEFAULTS.fallback, custom: [] }
+  const out = { peak: BILLING_DEFAULTS.peak, fallback: BILLING_DEFAULTS.fallback, custom: [], schedule: normalizeSchedule(null), balance: normalizeBalance(null) }
   if (!raw || typeof raw !== 'object') return out
-  if (raw.peak === 'deepseek' || raw.peak === 'none') out.peak = raw.peak
+  if (raw.peak === 'deepseek' || raw.peak === 'none' || raw.peak === 'custom') out.peak = raw.peak
+  out.schedule = normalizeSchedule(raw.schedule)
+  out.balance = normalizeBalance(raw.balance)
   if (raw.fallback === 'zero' || raw.fallback === 'deepseek') out.fallback = raw.fallback
   const list = Array.isArray(raw.custom) ? raw.custom : []
   for (const item of list) {
     if (!item || typeof item !== 'object') continue
-    const hit = normalizePriceValue(item.hit)
     const miss = normalizePriceValue(item.miss)
     const outPrice = normalizePriceValue(item.out)
+    // 不少第三方不区分缓存命中：hit 留空就按 miss 同价
+    const hitInput = item.hit === undefined || item.hit === null || item.hit === ''
+    const hit = hitInput ? miss : normalizePriceValue(item.hit)
     if (hit === null || miss === null || outPrice === null) continue
     out.custom.push({
       provider: String(item.provider == null ? '' : item.provider).trim().slice(0, 80),
