@@ -2,6 +2,25 @@
 
 本项目的版本变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.4.4] - 2026-12-26
+
+### 新增
+
+- **自定义余额查询**（issue #3 第 4 项）：设置页新卡片「余额查询（自定义供应商）」——
+  可填查询 URL、GET/POST、认证（Bearer / 自定义请求头 / 无）、JSON 字段路径、可选减去字段
+  （OpenRouter 的 credits − usage 形态）、货币、轮询间隔（60–3600 秒），带「测试查询」按钮。
+  凭证按名字从 DSH credentials 服务取（就是模型设置里那个 API 密钥名），不落盘。
+- **默认关闭**：没启用时 DeepSeek 账号余额的轮询 / 显示 / 低余额提醒完全不变；启用后才改为自定义接口结果，
+  与原来共用同一套低余额判定与充值提醒（换来源时重置 lastTotal / lastLow，避免误报充值）。
+- 宿主 `store.applyBalance()` 抽出共用记账逻辑；新模块 `lib/customBalance.js`（路径取值、认证头、超时、
+  响应上限、错误原因）；新接口 `/dsh-fam/balance-test`。
+- 新测试 `tests/custom-balance.test.mjs`（5 个）：路径取值、Bearer、自定义头 + 减法、各种出错、设置归一化。
+  全套 98 通过。
+
+### 说明
+
+- 只支持「URL → JSON → 取一个数字（可再减一个数字）」的简单形态；很多供应商（OpenAI、SCNET）没有余额接口。
+
 ## [1.4.3] - 2026-12-26
 
 ### 新增

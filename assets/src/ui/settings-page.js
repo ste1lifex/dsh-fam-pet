@@ -173,6 +173,17 @@ export function makeSettingsSection(React) {
     const [billingWeekends, setBillingWeekends] = React.useState(true)
     const [billingHolidays, setBillingHolidays] = React.useState(true)
     const [dshModels, setDshModels] = React.useState([])
+    const [balEnabled, setBalEnabled] = React.useState(false)
+    const [balUrl, setBalUrl] = React.useState('')
+    const [balMethod, setBalMethod] = React.useState('GET')
+    const [balAuth, setBalAuth] = React.useState('bearer')
+    const [balCredential, setBalCredential] = React.useState('')
+    const [balHeaderName, setBalHeaderName] = React.useState('x-api-key')
+    const [balJsonPath, setBalJsonPath] = React.useState('data.balance')
+    const [balSubtractPath, setBalSubtractPath] = React.useState('')
+    const [balCurrency, setBalCurrency] = React.useState('CNY')
+    const [balInterval, setBalInterval] = React.useState(300)
+    const [balStatus, setBalStatus] = React.useState('')
     const [billingStatus, setBillingStatus] = React.useState('')
     const [linesStatus, setLinesStatus] = React.useState('')
     const [busy, setBusy] = React.useState(false)
@@ -204,6 +215,17 @@ export function makeSettingsSection(React) {
           setBillingWindows(bill.schedule.windows.map(function (w) { return w.slice() }))
           setBillingWeekends(bill.schedule.weekendsValley)
           setBillingHolidays(bill.schedule.cnHolidays)
+          const bb = bill.balance || {}
+          setBalEnabled(!!bb.enabled)
+          setBalUrl(bb.url || '')
+          setBalMethod(bb.method || 'GET')
+          setBalAuth(bb.auth || 'bearer')
+          setBalCredential(bb.credential || '')
+          setBalHeaderName(bb.headerName || 'x-api-key')
+          setBalJsonPath(bb.jsonPath || '')
+          setBalSubtractPath(bb.subtractPath || '')
+          setBalCurrency(bb.currency || 'CNY')
+          setBalInterval(bb.intervalSec || 300)
         })
         .catch(function () { if (alive) setParamStatus('读不到宿主配置（插件可能未启用）') })
       return function () { alive = false }
@@ -305,12 +327,44 @@ export function makeSettingsSection(React) {
       setBillingWindows(billingWindows.filter(function (_, i) { return i !== index }))
     }
 
+    function billingDraft() {
+      return normalizeBilling({
+        peak: billingPeak, fallback: billingFallback,
+        custom: billingRules.map(draftToRule),
+        schedule: { tz: billingTz, windows: billingWindows, weekendsValley: billingWeekends, cnHolidays: billingHolidays },
+        balance: {
+          enabled: balEnabled, url: balUrl, method: balMethod, auth: balAuth, credential: balCredential,
+          headerName: balHeaderName, jsonPath: balJsonPath, subtractPath: balSubtractPath,
+          currency: balCurrency, intervalSec: Number(balInterval) || 300,
+        },
+      })
+    }
+
+    function commitBalance() {
+      const billing = billingDraft()
+      if (billing.balance.enabled && !billing.balance.url) {
+        setBalStatus('启用时要填查询 URL')
+        return
+      }
+      save({ settings: { billing: billing } }, setBalStatus)
+    }
+
+    async function testBalance() {
+      setBalStatus('查询中…')
+      try {
+        const res = await fetch(CONFIG_URL.replace(/\/config$/, '/balance-test'), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ balance: billingDraft().balance }),
+        })
+        const j = await res.json()
+        if (j && j.ok) setBalStatus('✓ ' + (j.currency === 'USD' ? '$' : '¥') + j.total)
+        else setBalStatus('失败：' + ((j && j.reason) || 'unknown'))
+      } catch (err) { setBalStatus('请求失败') }
+    }
+
     function commitBilling() {
       const custom = billingRules.map(draftToRule)
-      const billing = normalizeBilling({
-        peak: billingPeak, fallback: billingFallback, custom: custom,
-        schedule: { tz: billingTz, windows: billingWindows, weekendsValley: billingWeekends, cnHolidays: billingHolidays },
-      })
+      const billing = billingDraft()
       if (billing.custom.length !== custom.length) {
         setBillingStatus('有价目没填对：每条至少要有「输入（未缓存）」和「输出」两个数字（或 [谷价, 峰价] 两元数组）')
         return
@@ -576,6 +630,87 @@ export function makeSettingsSection(React) {
         ),
         h('div', { style: S.hint },
           '只影响保存之后收到的新消息：今日花费是每条消息到达时按当时价目累加的，已记下的不会重算。第三方价目要真的被用到——会话的模型选择器得切到那个 provider 的模型。')
+      ),
+
+      h('div', { style: S.card, key: 'balance' },
+        h('div', { style: S.title }, '余额查询（自定义供应商）'),
+        h('div', { style: S.hint },
+          '默认用 DeepSeek 账号的余额。第三方供应商如果有余额接口，在这里填它的查询方式——开启后会取代 DeepSeek 余额的显示。'),
+        h('label', { style: S.checkRow },
+          h('input', { type: 'checkbox', checked: balEnabled, onChange: function (e) { setBalEnabled(e.target.checked) } }),
+          ' 启用自定义余额查询'
+        ),
+        h('div', { style: S.row },
+          h('label', { style: S.label, htmlFor: 'dshfam-bal-url' }, '查询 URL'),
+          h('input', {
+            id: 'dshfam-bal-url', style: S.inputFlex, value: balUrl,
+            placeholder: 'https://api.example.com/user/balance',
+            onChange: function (e) { setBalUrl(e.target.value) },
+          })
+        ),
+        h('div', { style: S.row },
+          h('label', { style: S.label, htmlFor: 'dshfam-bal-method' }, '方法'),
+          h('select', { id: 'dshfam-bal-method', style: S.select, value: balMethod, onChange: function (e) { setBalMethod(e.target.value) } },
+            h('option', { value: 'GET' }, 'GET'), h('option', { value: 'POST' }, 'POST')),
+          h('label', { style: S.label, htmlFor: 'dshfam-bal-auth' }, '认证'),
+          h('select', { id: 'dshfam-bal-auth', style: S.select, value: balAuth, onChange: function (e) { setBalAuth(e.target.value) } },
+            h('option', { value: 'bearer' }, 'Bearer'),
+            h('option', { value: 'header' }, '自定义请求头'),
+            h('option', { value: 'none' }, '无'))
+        ),
+        balAuth !== 'none'
+          ? h('div', { style: S.row },
+            h('label', { style: S.label, htmlFor: 'dshfam-bal-cred' }, '凭证名'),
+            h('input', {
+              id: 'dshfam-bal-cred', style: S.inputFlex, value: balCredential,
+              placeholder: 'SCNET_API_KEY（DSH 模型设置里那个 API 密钥的名字）',
+              onChange: function (e) { setBalCredential(e.target.value) },
+            })
+          )
+          : null,
+        balAuth === 'header'
+          ? h('div', { style: S.row },
+            h('label', { style: S.label, htmlFor: 'dshfam-bal-header' }, '请求头名'),
+            h('input', {
+              id: 'dshfam-bal-header', style: S.input, value: balHeaderName,
+              onChange: function (e) { setBalHeaderName(e.target.value) },
+            })
+          )
+          : null,
+        h('div', { style: S.row },
+          h('label', { style: S.label, htmlFor: 'dshfam-bal-path' }, '字段路径'),
+          h('input', {
+            id: 'dshfam-bal-path', style: S.inputFlex, value: balJsonPath,
+            placeholder: 'data.balance',
+            onChange: function (e) { setBalJsonPath(e.target.value) },
+          })
+        ),
+        h('div', { style: S.row },
+          h('label', { style: S.label, htmlFor: 'dshfam-bal-sub' }, '减去字段（可选）'),
+          h('input', {
+            id: 'dshfam-bal-sub', style: S.inputFlex, value: balSubtractPath,
+            placeholder: '如 OpenRouter 的 data.total_usage',
+            onChange: function (e) { setBalSubtractPath(e.target.value) },
+          })
+        ),
+        h('div', { style: S.row },
+          h('label', { style: S.label, htmlFor: 'dshfam-bal-currency' }, '货币'),
+          h('select', { id: 'dshfam-bal-currency', style: S.select, value: balCurrency, onChange: function (e) { setBalCurrency(e.target.value) } },
+            h('option', { value: 'CNY' }, '¥ CNY'), h('option', { value: 'USD' }, '$ USD')),
+          h('label', { style: S.label, htmlFor: 'dshfam-bal-interval' }, '轮询间隔（秒）'),
+          h('input', {
+            id: 'dshfam-bal-interval', style: S.input, type: 'number', value: balInterval, min: 60, max: 3600,
+            onChange: function (e) { setBalInterval(e.target.value) },
+          })
+        ),
+        h('div', { style: S.hint },
+          '凭证名 = DSH 模型设置里这个供应商的 API 密钥名（环境变量式，如 SCNET_API_KEY）；不会把 key 存进插件设置。' +
+          '字段路径从返回的 JSON 里取值，如 data.balance 或 items[0].balance。'),
+        h('div', { style: S.row },
+          h('button', { style: S.btn, type: 'button', disabled: busy || !config, onClick: testBalance }, '测试查询'),
+          h('button', { style: S.btnPrimary, type: 'button', disabled: busy || !config, onClick: commitBalance }, '保存余额设置'),
+          h('span', { style: S.status, role: 'status' }, balStatus)
+        )
       ),
 
       h('div', { style: S.card, key: 'lines' },

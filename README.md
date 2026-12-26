@@ -132,6 +132,24 @@
 
 - 也可以直接改宿主 `.dshfam.json` 的 `settings.billing`（`{ peak, fallback, custom: [{ provider, model, hit, miss, out, unit }] }`）；桌面版读的是同一份数值，会一起变对。
 
+### 余额查询（自定义供应商）
+
+默认余额来自 DeepSeek 账号。第三方供应商有余额接口时，在 **设置 → 梵·醺儿 → 余额查询（自定义供应商）** 填：
+
+| 字段 | 说明 |
+|---|---|
+| 启用自定义余额查询 | 勾上后取代 DeepSeek 账号余额显示（默认关） |
+| 查询 URL / 方法 | http/https 的 `GET` 或 `POST`（POST 发 `{}`） |
+| 认证 | `Bearer` / 自定义请求头 / 无。凭证名填 DSH 模型设置里那个 API 密钥的名字（如 `SCNET_API_KEY`），按名字去 DSH 凭证服务取，不会把 key 存进插件设置 |
+| 字段路径 | 响应 JSON 里的数值字段，如 `data.balance`、`data.items[0].balance` |
+| 减去字段（可选） | 余额 = 字段路径 − 这个字段（如 OpenRouter：`data.total_credits` − `data.total_usage`） |
+| 货币 / 轮询间隔 | `CNY` / `USD`；秒，60–3600（默认 300） |
+| 测试查询 | 用当前草稿配置在宿主机上查一次，显示 `✓ ¥12.34` 或失败原因 |
+
+- 默认关闭：没勾启用时，DeepSeek 余额的轮询 / 显示 / 低余额提醒完全照旧。
+- 开启后走同一个 `runtime.balance`，低余额提醒与充值提示沿用原来那套。
+- 只支持「URL → JSON → 一个数字（可减一个数字）」这种最常见的形态；很多供应商没有余额接口（OpenAI、SCNET 目前都没有），配不了就只能不启用。
+
 ## 台词
 
 **只装桌面版也能改台词。** 右键角色 → 台词库，按场景选择分类，一行一句。保存后下一次触发该分类时生效。桌面版把自定义分类写在 EXE 旁的 `lines.json`，外部修改后点「重新加载」。[查看桌面版说明](desktop/README.md#台词库)

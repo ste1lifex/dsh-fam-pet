@@ -172,6 +172,38 @@ export function normalizeSchedule(raw) {
   return out
 }
 
+export const BALANCE_DEFAULTS = Object.freeze({
+  enabled: false,
+  url: '',
+  method: 'GET',
+  auth: 'bearer',
+  credential: '',
+  headerName: 'x-api-key',
+  jsonPath: '',
+  subtractPath: '',
+  currency: 'CNY',
+  intervalSec: 300,
+})
+
+/** 自定义余额查询设置（默认关闭；开启后不用 DeepSeek 账号余额）。 */
+export function normalizeBalance(raw) {
+  const out = { ...BALANCE_DEFAULTS }
+  if (!raw || typeof raw !== 'object') return out
+  if (typeof raw.enabled === 'boolean') out.enabled = raw.enabled
+  if (typeof raw.url === 'string') out.url = raw.url.trim().slice(0, 500)
+  if (raw.method === 'POST' || raw.method === 'GET') out.method = raw.method
+  if (raw.auth === 'none' || raw.auth === 'bearer' || raw.auth === 'header') out.auth = raw.auth
+  if (typeof raw.credential === 'string') out.credential = raw.credential.trim().slice(0, 120)
+  if (typeof raw.headerName === 'string' && raw.headerName.trim()) out.headerName = raw.headerName.trim().slice(0, 60)
+  if (typeof raw.jsonPath === 'string') out.jsonPath = raw.jsonPath.trim().slice(0, 200)
+  if (typeof raw.subtractPath === 'string') out.subtractPath = raw.subtractPath.trim().slice(0, 200)
+  if (raw.currency === 'USD') out.currency = 'USD'
+  if (raw.currency === 'CNY') out.currency = 'CNY'
+  const sec = Number(raw.intervalSec)
+  if (Number.isFinite(sec)) out.intervalSec = Math.min(3600, Math.max(60, Math.round(sec)))
+  return out
+}
+
 export const BILLING_DEFAULTS = Object.freeze({ peak: 'deepseek', fallback: 'zero', custom: [] })
 
 /**
@@ -184,10 +216,11 @@ export const BILLING_DEFAULTS = Object.freeze({ peak: 'deepseek', fallback: 'zer
  * fallback：非 DeepSeek 官方 provider 且没命中规则时 —— 'zero'（不计费，默认）| 'deepseek'（回退内置价目）
  */
 export function normalizeBilling(raw) {
-  const out = { peak: BILLING_DEFAULTS.peak, fallback: BILLING_DEFAULTS.fallback, custom: [], schedule: normalizeSchedule(null) }
+  const out = { peak: BILLING_DEFAULTS.peak, fallback: BILLING_DEFAULTS.fallback, custom: [], schedule: normalizeSchedule(null), balance: normalizeBalance(null) }
   if (!raw || typeof raw !== 'object') return out
   if (raw.peak === 'deepseek' || raw.peak === 'none' || raw.peak === 'custom') out.peak = raw.peak
   out.schedule = normalizeSchedule(raw.schedule)
+  out.balance = normalizeBalance(raw.balance)
   if (raw.fallback === 'zero' || raw.fallback === 'deepseek') out.fallback = raw.fallback
   const list = Array.isArray(raw.custom) ? raw.custom : []
   for (const item of list) {
